@@ -1,6 +1,5 @@
 // Vegetação procedural instanciada: pinheiros, árvores de copa larga, bétulas, árvores secas,
 // arbustos, capim, taboas na margem e algas no fundo raso. Dois níveis de detalhe por espécie.
-import { cavUV } from '../../shared/world.js';
 import { Geo, lathe, icosphere, tube, cylinder, sphere, noisy, plane, MAT } from '../engine/geometry.js';
 import { Node } from '../engine/renderer.js';
 import { m4, quat } from '../engine/math.js';
@@ -204,7 +203,6 @@ export class Vegetation {
       if (Math.hypot(x - ESTATUA.x, z - ESTATUA.z) < (minStation > 10 ? 24 : 13)) return false; // praça da estátua
       const r = Math.hypot(x, z);
       if (Math.abs(r - (LAKE_R + 52)) < 4.5) return false; // trilha
-      { const [u, v] = cavUV(x, z); if (u > -34 && u < 10 && Math.abs(v) < 16) return false; } // desfiladeiro e boca da caverna do boss
       return true;
     };
     for (let i = 0; i < nForest; i++) {

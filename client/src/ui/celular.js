@@ -99,6 +99,12 @@ export function iniciarCelular(g) {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   };
   raiz.querySelectorAll('#celBarra [data-cel]').forEach((b) => ligarBotao(b, () => b.dataset.cel));
+  // os botões de contexto são redesenhados quando o texto da tela muda; se o botão sumir debaixo do dedo,
+  // o navegador não avisa o botão novo. Aqui, levantar o dedo em qualquer lugar sempre solta a tecla.
+  const soltarDedo = (e) => { const k = cel.segurando.get(e.pointerId); if (k) { cel.segurando.delete(e.pointerId); soltar(k); } };
+  addEventListener('pointerup', soltarDedo, true); addEventListener('pointercancel', soltarDedo, true);
+  document.addEventListener('lostpointercapture', (e) => { if (!e.target?.isConnected || e.target === document) soltarDedo(e); }, true);
+  addEventListener('touchend', (e) => { if (!e.touches.length && cel.segurando.size) { for (const k of cel.segurando.values()) soltar(k); cel.segurando.clear(); } }, true);
   const btTela = raiz.querySelector('#celTela');
   btTela.onclick = () => telaCheia(!document.fullscreenElement);
 

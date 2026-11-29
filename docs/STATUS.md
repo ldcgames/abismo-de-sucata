@@ -1,22 +1,5 @@
 # ABISMO DE SUCATA — status da v0.9 (22/11/2026)
 
-## Novidades da v2.1: caverna do boss (Rei da Sucata)
-- **Onde:** na montanha entre as bases SO e O (ângulo 0,9π), do lado oposto à estátua. Um desfiladeiro desce até a boca da mina.
-- **Puzzle 1:** levar 3 canos de cobre ao gerador da entrada (E). A grade sobe.
-- **Puzzle 2:** dois botões no alto, cada um no fim de um parkour (caixa, barril, rocha, andaime, viga…; degraus de 0,8 m). Precisam ser apertados por 2 pessoas em até 1,5 s. O portão fica aberto para sempre.
-- **Puzzle 3:** a parede de pedra cai com 5 foguetes de bazuca. Cada tiro derruba pedras com física, que afundam e somem em 5 s. Quando cai, aparece o banner "A PORTA DO BOSS FOI ABERTA".
-- **Salão:** submarino, aquário com 3 tubarões, carros, carro de som, paredões, pier, mina naval e pneus camuflados, com a estátua de ouro deitada (metade do tamanho) no fundo.
-- **Pegar a estátua:** a caverna treme e a parede se fecha de novo. As sucatas voam e montam o boss dos pés à cabeça (9 s).
-- **Boss:**
-  - 15.000 de vida (5× o Kraken). O núcleo (mina no peito) leva 3× o dano.
-  - Pensa 2 s (com marcação no chão) e ataca a cada 5 s. Anda e corre entre os ataques.
-  - Ataques: onda de som dos paredões, peixes (derrubam), pisão, soco, pedras arrancadas da parede, investida e chuva de pedras do teto.
-- **Jogadores:** cada um aguenta 5 golpes e depois volta para a própria base. Se todos caírem, o boss se desmonta e a parede fecha (canos e portão continuam feitos).
-- **Vitória:** S$ 10.000 para todos online na sala. A estátua de ouro completa a estátua multiplicadora (uma vez por pessoa que lutou).
-- **Testes:**
-  - `tests/e2e_caverna.mjs`: 19 verificações com 2 jogadores, incluindo o parkour feito pulando de verdade.
-  - Gancho de teste `teste_caverna`, que só funciona com `ABISMO_TESTE=1`.
-
 ## Novidades da v2.0: modo celular
 - Celular (tela de toque) abre sozinho com controles de toque; o computador continua igual. `?celular` / `?computador` no link forçam um ou outro.
 - Joystick à esquerda (aparece onde o dedo encosta; empurrar até o fim corre), arrastar à direita olha.

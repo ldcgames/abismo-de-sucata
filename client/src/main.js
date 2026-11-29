@@ -18,13 +18,11 @@ import { Input } from './systems/input.js';
 import { UI } from './ui/ui.js';
 import { Novidades } from './game/novidades.js';
 import { Veiculos } from './game/veiculos.js';
-import { CavernaJogo } from './game/caverna.js';
 import { modeloVeiculo } from './entities/veiculos.js';
 import { SoloNet, OnlineNet, servidorDisponivel, serverUrl, carregarSolo, listarSalas } from './net/net.js';
 import { CELULAR, iniciarCelular, telaCheia } from './ui/celular.js';
 import { Pausa, lerConfig, salvarConfig, presetGrafico, limparUrlSala } from './ui/pausa.js';
 import { subStats, varaStats, estaNaEstacao, cargaUso, multDinheiro } from '../shared/rules.js';
-import { CAV, cavXZ } from '../shared/world.js';
 import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, chaoEstatua, colidirPedras } from '../shared/world.js';
 import { ESPECIES, SUCATA, CORES_JOGADOR, TROLL, ENERGIA, ARMAS, ARMAS_ORDEM, ESTATUA_PECAS, LIXO, MOCHILA, PEIXARIA, massaPeixe, capPeixes, capSaco, multNado } from '../shared/data.js';
 
@@ -186,7 +184,6 @@ class Game {
     this.net.on('status', (s, ok) => this.ui.aviso(s, ok ? 'ok' : 'ruim'));
     this.initNovidades();
     this.initVeiculos();
-    this.initCaverna();
     this.onSnap(r.snap, []);
     $('carregando').hidden = true; $('hud').hidden = false;
     canvas.addEventListener('click', () => { if (!this.ui.aberto) this.input.lock(); this.audio.start(); });
@@ -415,7 +412,6 @@ class Game {
     this.tempoBase = s.tempo; this.tempoRecebido = performance.now();
     if (this.kr) this.snapNovidades(s);
     if (this.veic) this.snapVeiculos(s);
-    if (this.cav) this.snapCaverna(s);
     const agora = performance.now();
     const vistos = new Set();
     for (const [slot, pl] of Object.entries(s.players)) {
@@ -470,7 +466,6 @@ class Game {
     for (const e of evs) {
       if (this.kr && this.eventoNovidades(e)) continue;
       if (this.veic && this.eventoVeiculos(e)) continue;
-      if (this.cav && this.eventoCaverna(e)) continue;
       switch (e.t) {
         case 'item_removido': {
           const n = this.items.get(e.id);
@@ -649,7 +644,6 @@ class Game {
     // remotos
     this.updateRemotes(dt);
     this.updateNovidades(dt, livre);
-    this.updateCaverna(dt, livre);
     // estações (visual por perfil público)
     for (const s of STATIONS) {
       const st = this.stations[s.id];
@@ -721,8 +715,6 @@ class Game {
 
   // ------------------------------------------------------------ andar / nadar
   groundAt(x, z) {
-    // caverna do boss: chão, paredes e portões fechados
-    if (this.cav) { const hc = this.chaoCaverna(x, z); if (hc !== null) return hc; }
     let h = terrainHeight(x, z);
     for (const s of Object.values(this.stations)) {
       if (!s.ativa) continue;
@@ -771,7 +763,7 @@ class Game {
     const acc = me.grounded || nad ? 14 : 3;
     // encosta íngreme no limite do mapa: quem sobe demais escorrega sentado até lá embaixo
     const rAgora = Math.hypot(me.pos[0], me.pos[2]);
-    if (!nad && !me.escorrega && rAgora > SLIDE_R && !this.zonaCaverna(me.pos[0], me.pos[2])) {
+    if (!nad && !me.escorrega && rAgora > SLIDE_R) {
       me.escorrega = { t: 0 }; me.emote = null;
       if (this.pesca.estado !== 'off') this.cancelarPesca();
       this.ui.aviso('A encosta é íngreme demais — você escorregou!', 'info', 2500); this.audio.noise?.(0.6, 500, 0.15, 2);
@@ -806,10 +798,9 @@ class Game {
     const subida = gNew - gOld;
     const step = Math.hypot(me.vel[0], me.vel[2]) * dt + 1e-4;
     // parede invisível de segurança (acima da encosta de escorregar, caso algo dê errado)
-    if ((r < PLAY_R || this.zonaCaverna(nx, nz)) && (me.escorrega || me.voo || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
+    if (r < PLAY_R && (me.escorrega || me.voo || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
     else { me.vel[0] *= 0.2; me.vel[2] *= 0.2; }
     this.collideStations(me.pos);
-    this.colidirCaverna(me.pos);
     colidirPedras(me.pos); // pedras do lago e da margem
     this.colidirComVeiculos(me.pos);
     const g = this.groundAt(me.pos[0], me.pos[2]);
@@ -868,7 +859,7 @@ class Game {
     let dist = me.camDist * (1 - 0.5 * (this.ombro || 0));
     for (let d = 0.5; d <= dist; d += 0.25) {
       const x = alvo[0] + dir[0] * d, y = alvo[1] + dir[1] * d, z = alvo[2] + dir[2] * d;
-      if (y < this.groundAt(x, z) + 0.35 || this.cavTetoBate(x, y, z)) { dist = Math.max(0.7, d - 0.3); break; }
+      if (y < this.groundAt(x, z) + 0.35) { dist = Math.max(0.7, d - 0.3); break; }
     }
     // aproxima rápido (para não atravessar) e afasta devagar (para não "pular")
     if (this.camDistAtual === undefined) this.camDistAtual = dist;
@@ -903,7 +894,6 @@ class Game {
       for (const q of pts) { const d = Math.hypot(q.pos[0] - me.pos[0], q.pos[2] - me.pos[2]); if (d < q.r && d < bd) { bd = d; best = q; } }
       if (best?.id === 'berco' && this.crane.estado !== 'berco') best = null;
       var tVeic = !best ? this.promptVeiculoPerto(livre) : null;
-      var tCav = !best && !tVeic ? this.promptCaverna(livre) : null;
       // estações dos amigos: só olhar (aquário) — ações são sempre na própria estação
       this.pertoPeixaria = best?.id === 'peixaria';
       if (best?.id === 'peixaria') {
@@ -1004,7 +994,6 @@ class Game {
       if (livre && me.mirandoLixo && I.mouse.clicked) { me.mirandoLixo = false; this.atirarLixo(); }
       if (this.pesca.estado !== 'off') txt = this.pesca.prompt || txt;
       if (tVeic) txt = tVeic;
-      if (tCav) txt = tCav;
     } else if (me.modo === 'carro') {
       txt = this.promptVeiculo();
     } else if (me.modo === 'nadando') {
@@ -1176,7 +1165,6 @@ class Game {
     for (let k = 0; k < (e.acertou ? 14 : 6); k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4], life: 0.35, size: 0.05, col: cor, g: 9.8, drag: 1, kind: 'faisca', add: true });
     if (!e.acertou && b[1] < 0.2 && terrainHeight(b[0], b[2]) < 0) this.particles.ripple(b[0], b[2], this.t, 0.15);
     if (e.acertou === 'kraken') { this.particles.ink(b, 18); this.kr.flash = 1; return; }
-    if (e.acertou === 'boss') { for (let k = 0; k < (e.fraco ? 26 : 10); k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6], life: 0.45, size: e.fraco ? 0.08 : 0.05, col: e.fraco ? [1, 0.55, 0.1, 1] : [1, 0.9, 0.6, 1], g: 9, drag: 0.4 }); if (e.de === this.slot) this.audio.clank(e.fraco ? 0.7 : 0.35); return; }
     if (e.acertou === 'tubarao') { this.particles.splash(b[0], b[2], this.t, 0.25); for (let k = 0; k < 8; k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3], life: 0.5, size: 0.07, col: [0.7, 0.12, 0.1, 0.9], g: 9.8, drag: 1, kind: 'faisca' }); return; }
     if (e.acertou) this.particles.confetti(b, 10);
   }
@@ -1427,7 +1415,8 @@ class Game {
       input.f = I.axis('KeyS', 'KeyW') + (I.touch.active ? I.touch.move[1] : 0);
       input.t = -I.axis('KeyA', 'KeyD') - (I.touch.active ? I.touch.move[0] : 0);
       // Q sobe, C afunda (Espaço/Ctrl também funcionam)
-      input.u = (I.down('KeyQ') || I.down('Space') ? 1 : 0) - (I.down('ControlLeft') || I.down('KeyC') ? 1 : 0);
+      // subir tem prioridade: se as duas teclas estiverem apertadas (ou uma ficar presa), o sub sobe
+      input.u = I.down('KeyQ') || I.down('Space') ? 1 : I.down('ControlLeft') || I.down('ControlRight') || I.down('KeyC') ? -1 : 0;
       input.f = clamp(input.f, -1, 1); input.t = clamp(input.t, -1, 1);
     }
     // V alterna a câmera externa entre perto, médio e longe (sem visão de dentro)
@@ -1895,16 +1884,6 @@ class Game {
     for (const l of this.fauna.lights || []) pts.push(l);
     if (-this.cam.pos[1] > 3900) pts.push({ pos: [SHAFT_C.x, -4285, SHAFT_C.z], col: [0.8, 2.2, 2.6], range: 90 });
     for (const c of CAVES) if (Math.abs(this.cam.pos[1] - c.b[1]) < 80) pts.push({ pos: [c.b[0], c.b[1], c.b[2]], col: [0.4, 1.8, 1.6], range: 16 });
-    // caverna: as lâmpadas dela primeiro (perto da câmera) e o volume escuro (sem sol lá dentro)
-    if (this.cav) {
-      const lc = this.luzesCaverna(this.cam.pos);
-      if (lc.length) pts.unshift(...lc);
-      env.cav = { o: cavXZ(0, 0), d: CAV.d, fy: CAV.FY, r0: 0 };
-      const dentro = this.cavCameraDentro();
-      this.cavExpo = damp(this.cavExpo || 1, dentro ? 1.55 : 1, 1.5, this.dtQuadro || 0.016);
-      env.expo *= this.cavExpo;
-      if (dentro) { env.fogCol = [0.035, 0.03, 0.026]; env.fogDen = 0.006; }
-    }
     env.points = pts.slice(0, 10);
     const focus = this.me.modo === 'terra' || this.me.modo === 'nadando' ? this.me.pos : this.sub.pos;
     env.shadowOn = this.cam.pos[1] > -2 && focus[1] > -10;
@@ -1994,7 +1973,6 @@ class Game {
 
 Object.assign(Game.prototype, Novidades);
 Object.assign(Game.prototype, Veiculos);
-Object.assign(Game.prototype, CavernaJogo);
 
 function frame() { return new Promise((r) => requestAnimationFrame(() => r())); }
 

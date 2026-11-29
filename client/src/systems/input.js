@@ -12,6 +12,7 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.mouse.down = false; } });
     canvas.addEventListener('mousedown', (e) => {
       if (this.semLock) return; // celular: o toque na tela não é clique (atirar/lançar ficam nos botões)
       if (e.button === 0) { this.mouse.down = true; this.mouse.clicked = true; }

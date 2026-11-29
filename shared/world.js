@@ -126,57 +126,6 @@ export function funilAltura(dS) {
   if (dS >= FUNIL.rBoca) { const u = Math.min(1, (dS - FUNIL.rBoca) / (FUNIL.rFora - FUNIL.rBoca)); return FUNIL.yBoca + (FUNIL.yFora - FUNIL.yBoca) * (1 - Math.pow(1 - u, 1.5)); }
   return FUNIL.yBoca - (FUNIL.rBoca - dS) * 8; // continua caindo por dentro da boca (sem fresta com a parede da fenda)
 }
-// ------------------------------------------------------------------ CAVERNA DO BOSS ("Mina Velha")
-// Do lado oposto ao da estátua: entre as estações Sudoeste e Oeste (as duas últimas). Um desfiladeiro sobe
-// da trilha até a boca, cavada no morro. Coordenadas locais da caverna: u = para dentro do morro (0 = boca),
-// v = para o lado, y = altura do mundo. CAV.FY é o chão. Salas (u, v):
-//   boca u -10..4 · sala dos botões u 3..29 (|v| < 13, teto 15) · corredor u 28..60 (|v| < 3.4)
-//   salão do boss: elipse centro u 88, raios 28 × 25, teto 20.
-export const CAV = { ang: Math.PI * 0.9, R0: 168, FY: 6.5 };
-CAV.d = [Math.cos(CAV.ang), Math.sin(CAV.ang)];
-CAV.s = [-CAV.d[1], CAV.d[0]];
-export function cavUV(x, z) { return [x * CAV.d[0] + z * CAV.d[1] - CAV.R0, x * CAV.s[0] + z * CAV.s[1]]; }
-export function cavXZ(u, v) { const r = CAV.R0 + u; return [CAV.d[0] * r + CAV.s[0] * v, CAV.d[1] * r + CAV.s[1] * v]; }
-export function cavYaw(yawLocal) { return yawLocal + Math.atan2(CAV.d[0], CAV.d[1]); } // ângulo local (0 = +u) → yaw do mundo (frente = (sin, cos))
-function sdBox2(px, pz, hx, hz) { const dx = Math.abs(px) - hx, dz = Math.abs(pz) - hz; return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0); }
-// salas: [sdf(u,v), altura máxima do teto, "raio" do domo (de onde a parede começa a subir até o topo)]
-export const CAV_SALAS = [
-  { nome: 'boca', sdf: (u, v) => sdBox2(u + 3, v, 7, 5.2), tsdf: (u, v) => Math.abs(v) - 5.2, topo: 7.2, rd: 5.2 }, // túnel: arco cheio até a ponta
-  { nome: 'botoes', sdf: (u, v) => sdBox2(u - 16, v, 7, 7) - 6, topo: 15, rd: 10 },
-  { nome: 'corredor', sdf: (u, v) => sdBox2(u - 44, v, 16, 3.4), topo: 6.6, rd: 3.4 },
-  { nome: 'salao', sdf: (u, v) => (Math.hypot((u - 88) / 28, v / 25) - 1) * 25, topo: 20, rd: 16 },
-];
-export function cavSDF(u, v) { let d = 1e9; for (const S of CAV_SALAS) d = Math.min(d, S.sdf(u, v)); return d; }
-// altura do teto acima do chão (0 na parede: a parede é a curva do domo descendo até o chão)
-export function cavTeto(u, v) {
-  let t = 0;
-  for (const S of CAV_SALAS) {
-    const d = S.sdf(u, v); if (d >= 0) continue;
-    const k = Math.min(1, -(S.tsdf ? S.tsdf(u, v) : d) / S.rd);
-    t = Math.max(t, S.topo * Math.sqrt(1 - (1 - k) * (1 - k)));
-  }
-  return t;
-}
-export function cavPerto(x, z) { const [u, v] = cavUV(x, z); return u > -40 && u < 125 && Math.abs(v) < 32; }
-// desfiladeiro de acesso (da trilha até a boca): rampa suave até CAV.FY, paredes íngremes dos lados
-function cavDesfiladeiro(x, z, h) {
-  const [u, v] = cavUV(x, z);
-  if (u < -34 || u > 130 || Math.abs(v) > 34) return h;
-  // rampa: da trilha (u -26) até a boca (u -7)
-  const wu = smooth(-30, -22, u) * (1 - smooth(-6.5, -3.5, u));
-  const wv = 1 - smooth(6, 14, Math.abs(v));
-  if (wu * wv > 0) {
-    const rampa = 3.4 + (CAV.FY - 3.4) * smooth(-26, -7, u) + Math.max(0, Math.abs(v) - 4.5) * 0.15;
-    h = h + (Math.min(h, rampa) - h) * wu * wv;
-  }
-  // o morro sempre cobre o teto da caverna (ninguém vê o salão por cima)
-  if (u > -4) {
-    const d = cavSDF(u, v);
-    if (d < 26) { const cob = CAV.FY + 26 + Math.max(0, -d) * 0.25 - Math.max(0, d) * 0.55; const w = 1 - smooth(0, 26, d); if (cob > h) h = h + (cob - h) * w; } // um morro arredondado por cima
-  }
-  return h;
-}
-
 function smin(a, b, k) { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h); }
 export function terrainHeight(x, z) {
   const r = Math.hypot(x, z);
@@ -205,7 +154,6 @@ export function terrainHeight(x, z) {
     h += smooth(LAKE_R + 110, LAKE_R + 240, r) * (80 + 70 * rid + 25 * n);
     h += smooth(LAKE_R + 220, LAKE_R + 460, r) * (120 + 140 * rid);
   }
-  h = cavDesfiladeiro(x, z, h);
   // achatamento das estações (e um pouco do caminho)
   const fw = stationFlatten(x, z);
   if (fw > 0) h = h * (1 - fw) + 1.45 * fw;

@@ -312,7 +312,6 @@ export class Renderer {
     }
     const pt = env.points || [];
     gl.uniform1i(pr.loc('uNPt'), Math.min(10, pt.length));
-    { const cv = env.cav; gl.uniform1f(pr.loc('uCavOn'), cv ? 1 : 0); if (cv) { gl.uniform2fv(pr.loc('uCavO'), cv.o); gl.uniform2fv(pr.loc('uCavD'), cv.d); gl.uniform1f(pr.loc('uCavFY'), cv.fy); } }
     for (let i = 0; i < Math.min(10, pt.length); i++) {
       gl.uniform3fv(pr.loc(`uPtPos[${i}]`), pt[i].pos); gl.uniform3fv(pr.loc(`uPtCol[${i}]`), pt[i].col); gl.uniform1f(pr.loc(`uPtRange[${i}]`), pt[i].range);
     }

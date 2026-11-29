@@ -324,18 +324,3 @@ button.perigo { background: #c0392b; border-color: #e74c3c; color: #fff; }
 .celular #avisos .aviso { font-size: .74rem; padding: 4px 12px; max-width: 58vw; }
 .celular #hud:has(#subHud:not([hidden])) #avisos { top: 128px; }
 @media (max-height: 500px) { .celular .sub, .celular #salasBox > .nota { display: none; } .celular .menu-box h3 { margin: 4px 0; } }
-
-/* ===== caverna do boss ===== */
-#bossHud { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); min-width: 380px; background: rgba(28,18,8,.88); border: 1px solid rgba(255,170,60,.6); border-radius: 12px; padding: 8px 14px; text-align: center; z-index: 3; }
-#bossHud .tit { font-weight: 800; letter-spacing: .04em; } #bossHud .tit span { color: #ffd36b; margin-left: 8px; }
-#bossHud .barra { height: 12px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; margin: 6px 0 4px; }
-#bossHud .barra i { display: block; height: 100%; background: linear-gradient(90deg, #ff6a1a, #ffd04a); transition: width .15s; }
-#bossHud small { opacity: .85; }
-#cavVidas { position: absolute; top: 128px; left: 50%; transform: translateX(-50%); font-size: 1.5rem; letter-spacing: 2px; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
-#cavAtaque { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); font-size: 1.35rem; font-weight: 900; color: #fff; background: rgba(160,20,10,.72); padding: 8px 18px; border-radius: 10px; text-shadow: 0 2px 4px rgba(0,0,0,.6); animation: cavPisca .35s infinite alternate; white-space: nowrap; }
-#cavAtaque.fraco { background: rgba(200,110,10,.8); }
-@keyframes cavPisca { from { opacity: 1; } to { opacity: .75; } }
-body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 120px 10px rgba(200,0,0,var(--dor, 0)); }
-.celular #bossHud { min-width: 0; width: 58vw; top: 40px; font-size: .72rem; padding: 4px 10px; }
-.celular #cavVidas { top: 96px; font-size: 1.05rem; }
-.celular #cavAtaque { font-size: .85rem; top: 24%; white-space: normal; max-width: 60vw; text-align: center; }
