@@ -43,7 +43,8 @@ export class SoloNet extends Emitter {
   }
   async connect() {
     const savedTime = +(localStorage.getItem('abismo_solo_tempo') || 0);
-    this.room = new Room({ code: 'SOLO', seed: 7, now: Date.now(), horaInicial: savedTime });
+    let cav = null; try { cav = JSON.parse(localStorage.getItem('abismo_solo_caverna') || 'null'); } catch { /* */ }
+    this.room = new Room({ code: 'SOLO', seed: 7, now: Date.now(), horaInicial: savedTime, caverna: cav });
     const r = this.room.join(this.perfil, this.pref, Date.now());
     this.slot = r.slot; this.code = 'SOLO';
     salvarSolo(this.perfil);
@@ -51,6 +52,7 @@ export class SoloNet extends Emitter {
     this.timer = setInterval(() => {
       const now = Date.now();
       const ev = this.room.tick(now, Math.min(0.1, (now - last) / 1000)); last = now;
+      if (this.room.cavRun.sujo) { this.room.cavRun.sujo = false; localStorage.setItem('abismo_solo_caverna', JSON.stringify(this.room.caverna)); }
       if (ev.length) {
         this.emit('ev', ev);
         if (ev.some((e) => e.perfis?.includes(this.slot))) { salvarSolo(this.perfil); this.emit('perfil', this.perfil); }

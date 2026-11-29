@@ -1,4 +1,5 @@
 // Terreno, margem, montanhas, fenda abissal, cavernas, rochas e naufrágios.
+import { buracoBoca } from '../entities/caverna.js';
 import { Geo, lathe, icosphere, tube, cylinder, rbox, box, sphere, capsule, torus, noisy, MAT } from '../engine/geometry.js';
 import { Node } from '../engine/renderer.js';
 import { m4, quat } from '../engine/math.js';
@@ -79,7 +80,7 @@ export function buildTerrain(R, quality) {
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) if (Math.hypot(x - SHAFT_C.x, z - SHAFT_C.z) >= lim) return false;
     return true;
   };
-  const inner = grid(-420, -420, 840, step, { skip: holeSkip });
+  const inner = grid(-420, -420, 840, step, { skip: (x0, z0, x1, z1) => holeSkip(x0, z0, x1, z1) || buracoBoca(x0, z0, x1, z1) });
   root.add(Object.assign(new Node('terreno_interno'), { mesh: R.createMesh(inner, { rough: 0.95, castShadow: false, kind: MAT.TERRENO }) }));
   const outer = grid(-1000, -1000, 2000, 10, { drop: -0.4, skip: (x0, z0, x1, z1) => Math.max(Math.abs(x0), Math.abs(x1)) < 395 && Math.max(Math.abs(z0), Math.abs(z1)) < 395 });
   root.add(Object.assign(new Node('terreno_externo'), { mesh: R.createMesh(outer, { rough: 1, castShadow: false, kind: MAT.TERRENO }) }));

@@ -80,7 +80,8 @@ async function listaSalas(conta) {
 async function abrirSala(meta) {
   let entry = rooms.get(meta.code);
   if (!entry) {
-    const room = new Room({ code: meta.code, seed: meta.seed, now: Date.now(), horaInicial: meta.tempoJogo || 0 });
+    const room = new Room({ code: meta.code, seed: meta.seed, now: Date.now(), horaInicial: meta.tempoJogo || 0, caverna: meta.caverna });
+    meta.caverna = room.caverna; // a caverna do boss (canos, portão, parede, derrotado) é salva junto com a sala
     entry = { room, clients: new Set(), vaziaDesde: 0, meta };
     rooms.set(meta.code, entry);
     console.log(`[sala ${meta.code}] aberta (${meta.nome} de ${meta.donoNome})`);
@@ -297,6 +298,14 @@ async function handle(ws, m) {
     }
     case 'ping': return send(ws, { t: 'pong', ts: m.ts });
     // só nos testes automatizados (ABISMO_TESTE=1): define o dinheiro do jogador
+    // caverna do boss nos testes: dá canos de cobre / bazuca e mexe na vida do boss
+    case 'teste_caverna': if (process.env.ABISMO_TESTE === '1' && ws.profile && ws.entry) {
+      if (m.canos) for (let k = 0; k < m.canos; k++) ws.profile.deposito.push({ uid: 'teste_cano_' + Date.now() + '_' + k, tipo: 'cano' });
+      if (m.bazuca) { ws.profile.armas.bazuca = true; ws.profile.municao.bazuca = 12; }
+      if (m.tele) { const pl = ws.entry.room.players.get(ws.slot); if (pl) pl.teleLivreAte = Date.now() + 4000; }
+      if (Number.isFinite(m.bossHp) && ws.entry.room.cavRun.luta) ws.entry.room.cavRun.luta.hp = m.bossHp;
+      send(ws, { t: 'perfil', perfil: ws.profile });
+    } return;
     case 'teste_dinheiro': if (process.env.ABISMO_TESTE === '1' && ws.profile && Number.isFinite(m.v)) { ws.profile.dinheiro = m.v; send(ws, { t: 'perfil', perfil: ws.profile }); } return;
     case 'voz': {
       // chat de voz: o servidor só repassa a sinalização WebRTC (oferta/resposta/ICE) dentro da mesma sala
@@ -318,6 +327,7 @@ setInterval(() => {
     const ev = entry.room.tick(agora, dt);
     if (ev.length) { broadcast(entry, { t: 'ev', ev }); sincronizarPerfis(entry, ev); }
     if (contSnap % 2 === 0 && entry.clients.size) {
+      if (entry.room.cavRun.sujo) { entry.room.cavRun.sujo = false; store.salvarSala(code); }
       const snap = { t: 'snap', snap: entry.room.snapshot(agora), proj: entry.room.world.projeteis.map((p) => ({ id: p.id, tipo: p.tipo, pos: p.pos, vel: p.vel, esp: p.peixe?.esp, lixo: p.lixo })) };
       broadcast(entry, snap);
     }

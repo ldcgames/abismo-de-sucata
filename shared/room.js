@@ -4,13 +4,14 @@
 
 import { avancarMissao, applyAction, createWorld, tickWorld, stepProjectiles, checkSurface, checkDiscovery, estaNaEstacao, tickKraken, krakenPublico, tickTubarao, tubaraoPublico, uid, darFilhoteKraken, rendaAquario } from './rules.js';
 import { STATIONS, stationById, hourOfDay, terrainHeight, estacaoParaMundo, BARRACA_CORRIDA, LAKE_R, VAGA_CARRO, estacaoYaw, PISTA_R } from './world.js';
+import { migrarCaverna, acaoCaverna, tickCaverna, cavernaPublica } from './caverna.js';
 import { CORES_JOGADOR, KRAKEN, CORRIDA, divisaoCorrida, DOACAO, ESPECIES, capPeixes, VEICULOS, CORRIDA_CARRO, divisaoCorridaCarro, ARMAS } from './data.js';
 
 export const MAX_JOGADORES = 5;
 export const RECONEXAO_MS = 90_000; // vaga reservada por 90 s após queda
 
 export class Room {
-  constructor({ code, seed = 1, now = Date.now(), rnd = Math.random, horaInicial = 0 }) {
+  constructor({ code, seed = 1, now = Date.now(), rnd = Math.random, horaInicial = 0, caverna = null }) {
     this.code = code;
     this.world = createWorld(seed);
     this.players = new Map(); // slot -> runtime
@@ -19,6 +20,10 @@ export class Room {
     this.rnd = rnd;
     this.host = null;
     this.veiculos = new Map(); // dono (slot) -> veículo equipado {tipo, pos, rot, vel, luz, trancado, ocup[]}
+    // caverna do boss: o que fica salvo com a sala (canos, portão, parede, derrotado...) e o que é só desta sessão (botões, luta)
+    this.caverna = migrarCaverna(caverna);
+    this.cavRun = { botoes: {}, luta: null, sujo: false };
+    this.world.cav = { cav: this.caverna, run: this.cavRun };
   }
   worldTime(now) { return (now - this.t0) / 1000 + this.timeOffset; }
   hora(now) { return hourOfDay(this.worldTime(now)); }
@@ -130,6 +135,10 @@ export class Room {
       const res = this.doacaoAcao(slot, pl, a, now);
       return { res, events: res.events || [], dirty: res.ok && a.tipo === 'doar_responder' && !!a.aceitar };
     }
+    if (typeof a?.tipo === 'string' && a.tipo.startsWith('cav_')) {
+      const res = acaoCaverna(this.caverna, this.cavRun, a, { slot, pl, now, players: this.players });
+      return { res, events: res.events || [], dirty: !!res.dirty };
+    }
     if (typeof a?.tipo === 'string' && a.tipo.startsWith('corrida_')) {
       const res = this.corridaAcao(slot, pl, a, now);
       return { res, events: res.events || [], dirty: false };
@@ -154,6 +163,7 @@ export class Room {
     ev.push(...tickKraken(this.world, now, this.rnd));
     ev.push(...tickTubarao(this.world, now, this.rnd));
     ev.push(...this.tickCorrida(now));
+    ev.push(...tickCaverna(this.caverna, this.cavRun, this.players, now, dt, this.rnd));
     if (this.doacoes) for (const [alvo, d] of this.doacoes) if (d.ate < now) { this.doacoes.delete(alvo); ev.push({ t: 'doacao_resposta', id: d.id, de: d.de, alvo, aceitou: false, expirou: true }); }
     for (const [slot, pl] of this.players) {
       if (!pl.conectado && now - pl.caiuEm > RECONEXAO_MS) {
@@ -490,7 +500,7 @@ export class Room {
   snapshot(now = Date.now()) {
     const players = {};
     for (const [slot, pl] of this.players) players[slot] = this.publicPlayer(pl, now);
-    return { code: this.code, tempo: this.worldTime(now), players, kraken: krakenPublico(this.world.kraken, now), tubarao: tubaraoPublico(this.world, now), corrida: this.corridaPublica(now), veiculos: this.veiculosPublicos() };
+    return { code: this.code, tempo: this.worldTime(now), players, kraken: krakenPublico(this.world.kraken, now), caverna: cavernaPublica(this.caverna, this.cavRun, now), tubarao: tubaraoPublico(this.world, now), corrida: this.corridaPublica(now), veiculos: this.veiculosPublicos() };
   }
   worldSnapshot() {
     return { items: Object.values(this.world.items), projeteis: this.world.projeteis };

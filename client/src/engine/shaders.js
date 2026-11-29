@@ -60,6 +60,17 @@ uniform float uUnder; uniform vec3 uWFogCol; uniform float uWFogDen;
 uniform vec3 uFogCol; uniform float uFogDen;
 uniform int uNSpot; uniform vec3 uSpotPos[6]; uniform vec3 uSpotDir[6]; uniform vec3 uSpotCol[6]; uniform vec2 uSpotPar[6];
 uniform int uNPt; uniform vec3 uPtPos[10]; uniform vec3 uPtCol[10]; uniform float uPtRange[10];
+uniform vec2 uCavO, uCavD; uniform float uCavFY, uCavOn;
+// caverna do boss (mesma forma de shared/world.js): dentro dela não chega sol nem luz do céu
+float cavBox(vec2 p, vec2 h) { vec2 d = abs(p) - h; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
+float cavFator(vec3 w) {
+  if (uCavOn < .5) return 0.;
+  vec2 q = w.xz - uCavO; vec2 sd = vec2(-uCavD.y, uCavD.x);
+  float u = dot(q, uCavD), v = dot(q, sd);
+  if (u < -12. || u > 120. || abs(v) > 30.) return 0.;
+  float d = min(min(cavBox(vec2(u + 3., v), vec2(7., 5.2)), cavBox(vec2(u - 16., v), vec2(7.)) - 6.), min(cavBox(vec2(u - 44., v), vec2(16., 3.4)), (length(vec2((u - 88.) / 28., v / 25.)) - 1.) * 25.));
+  return (1. - smoothstep(-0.4, 2.2, d)) * smoothstep(-10.5, 1.5, u) * (1. - smoothstep(uCavFY + 21., uCavFY + 24., w.y));
+}
 uniform sampler2DShadow uShadow; uniform mat4 uShadowMat; uniform float uShadowOn;
 out vec4 fragColor;
 
@@ -131,7 +142,7 @@ void main(){
     vec4 tx = tri(q, N, 0.35), tf = tri(q, N, 1.6);
     base *= mix(0.55, 1.25, tx.r) * mix(0.8, 1.15, tf.g);
     base = mix(base, base * 0.35, smoothstep(0.1, 0.0, tx.a) * 0.8);
-    float moss = smoothstep(0.55, 0.85, N.y + (tx.g - 0.5) * 0.6);
+    float moss = smoothstep(0.55, 0.85, N.y + (tx.g - 0.5) * 0.6) * (1. - cavFator(vW)); // sem musgo dentro da caverna (sem sol)
     base = mix(base, vec3(0.045, 0.075, 0.02) * (0.7 + 0.6 * tf.b), moss * 0.8);
     N = normalize(N + (tf.rgb - 0.5) * 0.55);
     roughK = 0.92;
@@ -220,6 +231,7 @@ void main(){
   // luz do sol atenuada pela coluna d'água
   float sunAtt = mix(1., exp(-depth * 0.032), under);
   float ambAtt = mix(1., exp(-depth * 0.022) * .9 + .02, under);
+  float cavF = cavFator(vW); sunAtt *= 1. - cavF * 0.985; ambAtt *= 1. - cavF * 0.86;
   float NL = max(dot(N, uSunDir), 0.);
   float sh = shadowAt(vW, N);
   vec3 diff = uSunCol * NL * sh * sunAtt;

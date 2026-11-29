@@ -3,6 +3,7 @@
 // O cliente nunca altera dinheiro, inventário ou estado de outro jogador diretamente: envia ações,
 // e estas funções validam (distância, saldo, capacidade, cooldown) e devolvem eventos.
 
+import { solidoEm, cavFechados, raioBoss, danoBoss, pontoNoBoss, foguetecaverna } from './caverna.js';
 import {
   SUCATA, RESTAURO, ESPECIES, SUB_UP, VARA, PESADO, AQUARIOS, TANQUES, CAIXA_TERMICA, ESTACAO, DEPOSITO,
   EXTRAS, CONTRATOS, TROLL, PERFIL_VERSAO, massaPeixe, valorPeixe, ENERGIA, MOCHILA,
@@ -1039,9 +1040,10 @@ const ACOES = {
     }
     // tiro instantâneo: acha o primeiro jogador a pé na linha (o terreno bloqueia)
     let melhor = null, tMax = A.alcance;
+    const cavW = world.cav, fechCav = cavW ? cavFechados(cavW.cav, cavW.run.luta) : null;
     for (let s = 1; s < A.alcance; s += 1) {
       const x = boca[0] + dir[0] * s, y = boca[1] + dir[1] * s, z = boca[2] + dir[2] * s;
-      if (y < terrainHeight(x, z) - 0.05 && y < 0.3 + Math.max(0, terrainHeight(x, z))) { tMax = s; break; }
+      if (solidoEm(x, y, z, fechCav)) { tMax = s; break; }
     }
     const fim = [boca[0] + dir[0] * tMax, boca[1] + dir[1] * tMax, boca[2] + dir[2] * tMax];
     for (const [slot, o] of players || []) {
@@ -1052,6 +1054,14 @@ const ACOES = {
     }
     const evs = [];
     let ponto = fim;
+    // o Rei da Sucata (caverna): o núcleo brilhante no peito leva 3× de dano
+    const rb = cavW ? raioBoss(cavW.run.luta, boca, dir, tMax) : null;
+    if (rb && (!melhor || rb.t < melhor.s * tMax)) {
+      ponto = [boca[0] + dir[0] * rb.t, boca[1] + dir[1] * rb.t, boca[2] + dir[2] * rb.t];
+      evs.push(...danoBoss(cavW.run, A.danoKraken || 0, player.slot, rb.fraco, now));
+      evs.unshift({ t: 'tiro', de: player.slot, arma: k, a: boca, b: ponto, acertou: 'boss', fraco: rb.fraco });
+      return okR('', evs, { municao: p.municao[k] });
+    }
     // o Kraken é um alvo enorme: acerta se a linha passar pela "esfera" dele antes de um jogador
     const tk = raioKraken(world.kraken, now, boca, dir, tMax), tt = raioTubarao(world, now, boca, dir, tMax);
     const tb = tk !== null && (tt === null || tk < tt) ? ['kraken', tk] : tt !== null ? ['tubarao', tt] : null;
@@ -1185,11 +1195,14 @@ export function stepProjectiles(world, players, dt, now) {
       const kc = centroKraken(world.kraken, now), tc = centroTubarao(world, now);
       if (!bateu && kc && d3(pr.pos, kc) < KRAKEN.raio + 0.8) bateu = 'kraken';
       if (!bateu && tc && d3(pr.pos, tc) < TUBARAO.raio + 0.8) bateu = 'tubarao';
+      const cavW = world.cav, fechCav = cavW ? cavFechados(cavW.cav, cavW.run.luta) : null;
+      if (!bateu && cavW && pontoNoBoss(cavW.run.luta, pr.pos, 0.4)) bateu = 'boss';
       const h = terrainHeight(pr.pos[0], pr.pos[2]);
-      if (!bateu && (pr.pos[1] < Math.max(h, 0) || now - pr.nasc > 5000 || Math.hypot(pr.pos[0] - pr.ini[0], pr.pos[2] - pr.ini[2]) > pr.alcance)) bateu = 'chao';
+      if (!bateu && ((h < 0 ? pr.pos[1] < 0 : false) || solidoEm(pr.pos[0], pr.pos[1], pr.pos[2], fechCav) || now - pr.nasc > 5000 || Math.hypot(pr.pos[0] - pr.ini[0], pr.pos[2] - pr.ini[2]) > pr.alcance)) bateu = 'chao';
       if (!bateu) continue;
       world.projeteis.splice(i, 1);
       ev.push({ t: 'projetil_fim', id: pr.id, pos: pr.pos, res: 'explosao', agua: h < 0 });
+      if (cavW) ev.push(...foguetecaverna(cavW.run, cavW.cav, pr.pos, pr.dono, pr.arma || 'bazuca', now));
       if (kc && d3(pr.pos, kc) < KRAKEN.raio + (ARMAS[pr.arma] || ARMAS.bazuca).raio) ev.push(...danoKraken(world.kraken, (ARMAS[pr.arma] || ARMAS.bazuca).danoKraken || 0, pr.dono, now));
       if (tc && d3(pr.pos, tc) < TUBARAO.raio + (ARMAS[pr.arma] || ARMAS.bazuca).raio) ev.push(...danoTubarao(world, (ARMAS[pr.arma] || ARMAS.bazuca).danoKraken || 0, pr.dono, now));
       // explosão: derruba e arremessa quem estiver perto (mais forte no centro)
