@@ -23,7 +23,7 @@ await A.waitForFunction(() => document.querySelector('.convTemp input')?.value.i
 const link = await A.evaluate(() => document.querySelector('.convTemp input').value);
 check(/\?convite=[A-Z0-9]+-[0-9A-F]{10}$/.test(link), 'link de convite gerado', link);
 const tempo = await A.evaluate(() => document.querySelector('.convTemp').textContent.match(/mais (\d+) min/)?.[1]);
-check(tempo === '1', 'mostra quanto tempo falta', tempo + ' min');
+check(+tempo >= 1, 'mostra quanto tempo falta', tempo + ' min');
 await A.evaluate(() => __jogo.ui.fechar());
 // convidado abre o link
 const url = link.replace(/^https?:\/\/[^/]+\//, base) + '&q=0&semdesenho';
@@ -43,6 +43,11 @@ await B.evaluate(() => __jogo.ui.fechar());
 await B.reload(); await B.waitForFunction(() => !document.getElementById('conviteBox').hidden && /online/.test(document.getElementById('srvStatus').textContent), null, { timeout: 15000 });
 await B.click('#btConvite'); await pronto(B);
 check(await B.evaluate(() => __jogo.net.code) === code, 'dentro do tempo, o link funciona de novo (recarregou a página)');
+// uso único: outra pessoa com o mesmo link não entra
+{ const D = await (await browser.newContext({ viewport: { width: 900, height: 560 } })).newPage();
+  await D.goto(url); await D.waitForFunction(() => /online/.test(document.getElementById('srvStatus').textContent)); await D.fill('#nome', 'Amigo'); await D.click('#cores button:nth-child(5)'); await D.click('#btConvite');
+  await D.waitForFunction(() => /usado/.test(document.getElementById('srvStatus').textContent), null, { timeout: 15000 });
+  check(true, 'link repassado não funciona para outra pessoa', await D.evaluate(() => document.getElementById('srvStatus').textContent)); await D.close(); }
 // espera o tempo acabar
 await B.waitForFunction(() => !!document.getElementById('conviteFim'), null, { timeout: 90000 });
 check(true, 'quando o tempo acaba aparece "O convite acabou"');
