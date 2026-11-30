@@ -74,5 +74,9 @@ await C.goto(link2); await C.waitForFunction(() => /online/.test(document.getEle
 await A.click('[data-convite="encerrar"]');
 await C.waitForFunction(() => !!document.getElementById('conviteFim'), null, { timeout: 10000 });
 check(await C.evaluate(() => /encerrou/.test(document.getElementById('conviteFim').textContent)), 'líder encerra o convite e o visitante sai na hora');
+// link de 2 horas (aqui 4× o tempo de teste)
+await A.click('[data-convite="criar120"]'); await sleep(1200);
+const t2 = await A.evaluate(() => [...document.querySelectorAll('.convTemp .nota')].map((n) => n.textContent).join(' | '));
+check(/mais (\d+ h )?\d+ min/.test(t2) && await A.evaluate(() => __jogo.net.convitesAtivos.some((c) => c.exp - Date.now() > 3 * 60000)), 'link de 2 horas dura 4× mais', t2.slice(-60));
 check(!erros.length, 'sem erros de JS', erros.slice(0, 3).join(' | '));
 console.log(`convite: ${ok} ok, ${falhas} falha(s)`); await browser.close();

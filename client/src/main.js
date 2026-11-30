@@ -200,7 +200,7 @@ class Game {
       // link novo: já copia e mostra na tela
       if (m.param) {
         const link = `${location.origin}${location.pathname}?convite=${m.param}`;
-        navigator.clipboard?.writeText(link).then(() => this.ui.aviso('🎟️ Link de 30 min copiado! É só colar e mandar.', 'ok', 6000)).catch(() => this.ui.aviso('🎟️ Link criado: copie no quadro laranja', 'ok', 6000));
+        navigator.clipboard?.writeText(link).then(() => this.ui.aviso('🎟️ Link do convite copiado! É só colar e mandar.', 'ok', 6000)).catch(() => this.ui.aviso('🎟️ Link criado: copie no quadro laranja', 'ok', 6000));
       }
     });
     this.net.on('status', (s, ok) => this.ui.aviso(s, ok ? 'ok' : 'ruim'));

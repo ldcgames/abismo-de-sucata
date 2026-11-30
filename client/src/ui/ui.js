@@ -187,7 +187,8 @@ export class UI {
     corpo.querySelectorAll('[data-modo-corrida]').forEach((b) => (b.onclick = () => { this.g.corridaModo = b.dataset.modoCorrida; this.render(); }));
     corpo.querySelectorAll('[data-convite]').forEach((b) => (b.onclick = () => {
       b.disabled = true; const net = this.g.net, antes = net.convitesResp || 0;
-      net.enviar({ t: b.dataset.convite === 'criar' ? 'criar_convite' : 'encerrar_convites' });
+      const d = b.dataset.convite;
+      net.enviar(d === 'encerrar' ? { t: 'encerrar_convites' } : { t: 'criar_convite', min: d === 'criar120' ? 120 : 30 });
       // sem resposta: o servidor ainda está na versão velha (atualizando) ou caiu
       setTimeout(() => { if ((net.convitesResp || 0) === antes) { b.disabled = false; this.aviso('O servidor não respondeu. Ele pode estar atualizando: espere 1 minuto, recarregue a página e tente de novo.', 'ruim', 7000); } }, 5000);
     }));
@@ -199,12 +200,12 @@ export class UI {
     if (!net.convitesPedidos) { net.convitesPedidos = true; net.enviar({ t: 'convites' }); }
     const ativos = (net.convitesAtivos || []).filter((c) => c.exp > agora);
     const base = `${location.origin}${location.pathname}?convite=`;
-    let h = `<div class="convTemp"><h3>🎟️ Convite de 30 minutos</h3><p class="nota">Para seguidor ou alguém que você não quer na sala para sempre: cada link vale para <b>uma pessoa só</b> (se ela repassar, não funciona para mais ninguém) e só por 30 min. Quando acabar, a pessoa sai da sala sozinha e o link para de funcionar. Ela também não fica com o código da sala.</p>`;
+    let h = `<div class="convTemp"><h3>🎟️ Convite temporário (30 min ou 2 horas)</h3><p class="nota">Para seguidor ou alguém que você não quer na sala para sempre: cada link vale para <b>uma pessoa só</b> (se ela repassar, não funciona para mais ninguém) e só pelo tempo escolhido. Quando acabar, a pessoa sai da sala sozinha e o link para de funcionar. Ela também não fica com o código da sala.</p>`;
     for (const c of ativos) {
-      const link = base + c.param, min = Math.ceil((c.exp - agora) / 60000);
-      h += `<div class="convite"><input readonly value="${this.g.streamer ? 'Link oculto (modo streamer)' : esc(link)}"><button data-copiar="${esc(link)}">Copiar</button></div><div class="nota">⏳ vale por mais <b>${min} min</b></div>`;
+      const link = base + c.param, resta = Math.ceil((c.exp - agora) / 60000), min = resta >= 60 ? `${Math.floor(resta / 60)} h ${resta % 60} min` : `${resta} min`;
+      h += `<div class="convite"><input readonly value="${this.g.streamer ? 'Link oculto (modo streamer)' : esc(link)}"><button data-copiar="${esc(link)}">Copiar</button></div><div class="nota">⏳ vale por mais <b>${min}</b></div>`;
     }
-    h += `<p><button data-convite="criar">＋ Criar link de 30 min</button>${ativos.length ? ' <button class="fraco" data-convite="encerrar">Encerrar convites agora</button>' : ''}</p></div>`;
+    h += `<p><button data-convite="criar">＋ Link de 30 min</button> <button data-convite="criar120">＋ Link de 2 horas</button>${ativos.length ? ' <button class="fraco" data-convite="encerrar">Encerrar convites agora</button>' : ''}</p></div>`;
     return h;
   }
   btn(label, a, disabled = false, title = '') { return `<button data-acao='${esc(JSON.stringify(a))}' ${disabled ? 'disabled' : ''} title="${esc(title)}">${label}</button>`; }
@@ -444,7 +445,7 @@ export class UI {
       h += `<p><b>Jogo solo.</b> Seu progresso é salvo sozinho <b>neste navegador</b> (a cada ação e a cada 10 s). Para jogar com amigos, saia para o menu e abra <b>Jogar com amigos</b>.</p>`;
     } else if (net.convite) {
       const resta = Math.max(0, (net.conviteExp || 0) - Date.now());
-      h += `<p><b>${esc(net.salaNome || 'Sala')}</b></p><p>🎟️ Você está jogando por um <b>convite temporário</b>. Faltam <b>${Math.ceil(resta / 60000)} min</b>; depois disso você sai da sala sozinho.</p>`;
+      h += `<p><b>${esc(net.salaNome || 'Sala')}</b></p><p>🎟️ Você está jogando por um <b>convite temporário</b>. Faltam <b>${resta >= 3600000 ? Math.floor(resta / 3600000) + ' h ' + Math.ceil((resta % 3600000) / 60000) + ' min' : Math.ceil(resta / 60000) + ' min'}</b>; depois disso você sai da sala sozinho.</p>`;
     } else {
       const link = `${location.origin}${location.pathname}?sala=${net.code}${new URLSearchParams(location.search).get('servidor') ? '&servidor=' + encodeURIComponent(new URLSearchParams(location.search).get('servidor')) : ''}`;
       const st = g.streamer;

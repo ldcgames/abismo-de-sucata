@@ -254,9 +254,10 @@ async function handle(ws, m) {
       const agora = Date.now(); limparConvites(meta, agora);
       if (Object.keys(meta.convites).length >= 10) return send(ws, { t: 'erro', msg: 'Já tem 10 convites ativos. Encerre os convites antes de criar outro.' });
       const token = crypto.randomBytes(5).toString('hex').toUpperCase();
-      meta.convites[token] = { exp: agora + CONVITE_MS, criado: agora };
+      const dur = m.min === 120 ? CONVITE_MS * 4 : CONVITE_MS; // 30 min ou 2 horas
+      meta.convites[token] = { exp: agora + dur, criado: agora, min: Math.round(dur / 60000) };
       await store.salvarSala(meta.code);
-      console.log(`[sala ${meta.code}] convite de 30 min criado por ${ws.conta.nome}`);
+      console.log(`[sala ${meta.code}] convite de ${meta.convites[token].min} min criado por ${ws.conta.nome}`);
       return send(ws, { t: 'convite_criado', param: `${meta.code}-${token}`, exp: meta.convites[token].exp, ativos: convitesAtivos(meta, agora) });
     }
     case 'encerrar_convites': {
@@ -278,7 +279,7 @@ async function handle(ws, m) {
       let meta = null; try { meta = code ? await store.carregarSala(code) : null; } catch { meta = null; }
       const cv = meta?.convites?.[token];
       if (!meta || !cv) return send(ws, { t: 'erro', msg: 'Esse convite não existe ou já foi encerrado.', codigo: 'convite' });
-      if (cv.exp <= Date.now()) return send(ws, { t: 'erro', msg: 'Esse convite já expirou (valia por 30 minutos). Peça um novo.', codigo: 'convite' });
+      if (cv.exp <= Date.now()) return send(ws, { t: 'erro', msg: 'Esse convite já expirou. Peça um novo.', codigo: 'convite' });
       // uso único: o primeiro que entra fica dono do convite; se ele repassar o link, não funciona para mais ninguém
       if (cv.conta && cv.conta !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Esse convite já foi usado por outra pessoa. Peça um convite só seu.', codigo: 'convite' });
       if (!cv.conta) { cv.conta = ws.conta.id; await store.salvarSala(meta.code); }
@@ -396,7 +397,7 @@ setInterval(() => {
   for (const ws of wss.clients) {
     if (!ws.convite || !ws.entry) continue;
     const cv = ws.entry.meta.convites?.[ws.convite.token];
-    if (ws.convite.exp <= agora || !cv) fimDoConvite(ws, 'Seu convite de 30 minutos acabou. Valeu por jogar!');
+    if (ws.convite.exp <= agora || !cv) fimDoConvite(ws, 'Seu tempo de convite acabou. Valeu por jogar!');
   }
 }, 1000);
 // heartbeat: derruba conexões mortas
