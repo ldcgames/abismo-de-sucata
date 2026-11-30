@@ -185,7 +185,12 @@ export class UI {
     corpo.querySelectorAll('[data-escolher]').forEach((b) => (b.onclick = () => { const s = b.dataset.escolher, sel = this.g.corridaSel; if (sel.has(s)) sel.delete(s); else sel.add(s); this.render(); }));
     corpo.querySelectorAll('[data-chamar]').forEach((b) => (b.onclick = async () => { b.disabled = true; await this.g.chamarCorrida(); if (this.aberto) this.render(); }));
     corpo.querySelectorAll('[data-modo-corrida]').forEach((b) => (b.onclick = () => { this.g.corridaModo = b.dataset.modoCorrida; this.render(); }));
-    corpo.querySelectorAll('[data-convite]').forEach((b) => (b.onclick = () => { b.disabled = true; this.g.net.enviar({ t: b.dataset.convite === 'criar' ? 'criar_convite' : 'encerrar_convites' }); }));
+    corpo.querySelectorAll('[data-convite]').forEach((b) => (b.onclick = () => {
+      b.disabled = true; const net = this.g.net, antes = net.convitesResp || 0;
+      net.enviar({ t: b.dataset.convite === 'criar' ? 'criar_convite' : 'encerrar_convites' });
+      // sem resposta: o servidor ainda está na versão velha (atualizando) ou caiu
+      setTimeout(() => { if ((net.convitesResp || 0) === antes) { b.disabled = false; this.aviso('O servidor não respondeu. Ele pode estar atualizando: espere 1 minuto, recarregue a página e tente de novo.', 'ruim', 7000); } }, 5000);
+    }));
     corpo.querySelectorAll('[data-copiar]').forEach((b) => (b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copiar).then(() => this.aviso('Copiado!', 'ok')).catch(() => this.aviso('Copie manualmente o texto acima', 'info')); }));
   }
   // convite de 30 minutos (só o líder): link que para de funcionar sozinho

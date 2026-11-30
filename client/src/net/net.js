@@ -197,7 +197,7 @@ export class OnlineNet extends Emitter {
         break;
       case 'copia': guardarCopia(this.url, m.copia); break;
       case 'convite_fim': this.fechado = true; this.emit('convite_fim', m.msg); break;
-      case 'convite_criado': this.convitesAtivos = m.ativos || []; this.emit('convites', m); break;
+      case 'convite_criado': this.convitesAtivos = m.ativos || []; this.convitesResp = (this.convitesResp || 0) + 1; this.emit('convites', m); break;
       case 'voz': this.emit('voz', m.de, m.d); break;
       case 'snap': this.emit('snap', m.snap, m.proj || []); break;
       case 'ev': this.emit('ev', m.ev); break;

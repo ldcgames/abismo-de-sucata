@@ -195,7 +195,14 @@ class Game {
         if (min <= 0) clearInterval(this.conviteTimer);
       }, 5000);
     }
-    this.net.on('convites', () => { if (this.ui.aberto === 'sala') this.ui.render(); });
+    this.net.on('convites', (m) => {
+      if (this.ui.aberto === 'sala') this.ui.render();
+      // link novo: já copia e mostra na tela
+      if (m.param) {
+        const link = `${location.origin}${location.pathname}?convite=${m.param}`;
+        navigator.clipboard?.writeText(link).then(() => this.ui.aviso('🎟️ Link de 30 min copiado! É só colar e mandar.', 'ok', 6000)).catch(() => this.ui.aviso('🎟️ Link criado: copie no quadro laranja', 'ok', 6000));
+      }
+    });
     this.net.on('status', (s, ok) => this.ui.aviso(s, ok ? 'ok' : 'ruim'));
     this.initNovidades();
     this.initVeiculos();
