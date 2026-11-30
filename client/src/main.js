@@ -79,6 +79,10 @@ function setupMenu() {
     } catch (e) { lista.innerHTML = `<p class="status ruim">${esc(e.message)}</p>`; }
   };
   $('btSalas').onclick = abrirSalas;
+  // link de convite temporário (?convite=CODIGO-TOKEN): entra direto na sala de quem convidou
+  const convite = params.get('convite');
+  if (convite) { $('btSolo').hidden = true; $('btSalas').hidden = true; $('conviteBox').hidden = false; }
+  $('btConvite').onclick = () => iniciar(new OnlineNet({ nome: nome(), cor: corSel, convite }));
   $('btVoltar').onclick = () => { $('salasBox').hidden = true; $('btSalas').hidden = false; $('btSolo').hidden = false; };
   $('btCriar').onclick = () => iniciar(new OnlineNet({ nome: nome(), cor: corSel, criar: true }));
   $('btEntrar').onclick = () => { const c = $('codigo').value.trim(); if (!c) { $('codigo').focus(); return; } iniciar(new OnlineNet({ nome: nome(), cor: corSel, code: c })); };
@@ -87,7 +91,7 @@ function setupMenu() {
   servidorDisponivel().then((ok) => {
     if (ok) {
       st.textContent = 'Servidor online encontrado: salas com até 5 jogadores.'; st.className = 'status ok';
-      if (sala) { abrirSalas(); $('codigo').value = sala.toUpperCase(); }
+      if (sala && !convite) { abrirSalas(); $('codigo').value = sala.toUpperCase(); }
     } else {
       st.textContent = 'Servidor multiplayer não encontrado neste endereço. O modo solo funciona; para jogar com amigos, rode "npm start" ou configure o servidor (README).';
       st.className = 'status ruim';
@@ -181,6 +185,17 @@ class Game {
     this.net.on('mundo', (m) => this.setupWorld(m));
     this.net.on('perfil', (p) => { this.perfil = p; });
     this.net.on('erro', (m) => this.ui.aviso(m, 'ruim'));
+    this.net.on('convite_fim', (m) => this.fimDoConvite(m));
+    if (this.net.conviteExp) {
+      // avisos de tempo para quem entrou por convite de 30 min
+      const avisados = new Set();
+      this.conviteTimer = setInterval(() => {
+        const min = (this.net.conviteExp - Date.now()) / 60000;
+        for (const m of [10, 5, 1]) if (min <= m && min > m - 1 && !avisados.has(m)) { avisados.add(m); this.ui.aviso(`🎟️ Seu convite acaba em ${m} minuto${m > 1 ? 's' : ''}`, 'info', 6000); }
+        if (min <= 0) clearInterval(this.conviteTimer);
+      }, 5000);
+    }
+    this.net.on('convites', () => { if (this.ui.aberto === 'sala') this.ui.render(); });
     this.net.on('status', (s, ok) => this.ui.aviso(s, ok ? 'ok' : 'ruim'));
     this.initNovidades();
     this.initVeiculos();
@@ -217,7 +232,7 @@ class Game {
     requestAnimationFrame((t) => this.loop(t));
   }
   // código da sala como aparece na tela (modo streamer esconde)
-  codigoVisivel() { return this.streamer ? '•••••• (oculto)' : this.net.code; }
+  codigoVisivel() { return this.streamer || this.net.convite ? '•••••• (oculto)' : this.net.code; }
   aplicarConfig(c) {
     if (c.grafico) { const pg = presetGrafico(c.grafico); this.R.setGrafico({ pixelRatio: pg.pr(), msaa: pg.msaa, sombra: pg.sombra }); this.raioSombra = pg.raio || 45; this.R.resize(innerWidth, innerHeight); }
     this.R.canvas.style.filter = Math.abs(c.brilho - 1) > 0.01 ? `brightness(${c.brilho})` : '';
@@ -1061,6 +1076,15 @@ class Game {
         }
       }
     }
+  }
+
+  // o convite temporário acabou: tela de fim por cima do jogo e o link não funciona mais
+  fimDoConvite(msg) {
+    if (this.conviteAcabou) return; this.conviteAcabou = true;
+    try { this.input.unlock?.(); document.exitPointerLock?.(); } catch { /* */ }
+    const d = document.createElement('div'); d.id = 'conviteFim';
+    d.innerHTML = `<div><div class="ic">🎟️</div><h2>O convite acabou</h2><p>${esc(msg || 'Seu tempo de jogo terminou.')}</p><p class="nota">Se quiser jogar de novo, peça um convite novo para quem te chamou.</p></div>`;
+    document.body.appendChild(d);
   }
 
   sairParaMenu() {

@@ -88,7 +88,7 @@ async function abrirSala(meta) {
   return entry;
 }
 
-async function entrar(ws, meta, pref) {
+async function entrar(ws, meta, pref, convite = null) {
   const entry = await abrirSala(meta);
   const conta = ws.conta;
   const profile = await store.carregarPerfil(meta.code, conta);
@@ -101,11 +101,18 @@ async function entrar(ws, meta, pref) {
   ws.entry = entry; ws.slot = r.slot; ws.profile = profile;
   entry.clients.add(ws); entry.vaziaDesde = 0;
   // a sala entra na lista do jogador e ele guarda a mesma estação para as próximas vezes
-  meta.membros[conta.id] = { nome: conta.nome, slot: r.slot, cor: conta.cor, visto: Date.now() };
-  if (!conta.salas.includes(meta.code)) { conta.salas.push(meta.code); store.salvarConta(conta.id); }
+  // quem entrou por convite temporário não vira membro: a sala não entra na lista dele e o código não funciona depois
+  if (convite && !meta.membros[conta.id]) {
+    ws.convite = { code: meta.code, token: convite.token, exp: convite.exp };
+    (meta.convidados ||= {})[conta.id] = { nome: conta.nome, visto: Date.now() };
+  } else {
+    ws.convite = null;
+    meta.membros[conta.id] = { nome: conta.nome, slot: r.slot, cor: conta.cor, visto: Date.now() };
+    if (!conta.salas.includes(meta.code)) { conta.salas.push(meta.code); store.salvarConta(conta.id); }
+  }
   await salvar(ws);
   agendarCopia(entry, 300);
-  send(ws, { t: 'sala', code: meta.code, nome: meta.nome, slot: r.slot, reconectou: !!r.reconectou, mundo: entry.room.worldSnapshot(), snap: entry.room.snapshot(), perfil: profile, host: meta.dono === conta.id });
+  send(ws, { t: 'sala', code: meta.code, nome: meta.nome, slot: r.slot, reconectou: !!r.reconectou, mundo: entry.room.worldSnapshot(), snap: entry.room.snapshot(), perfil: profile, host: meta.dono === conta.id, convite: ws.convite ? { exp: ws.convite.exp } : null });
   broadcast(entry, { t: 'ev', ev: [{ t: 'entrou', slot: r.slot, nome: conta.nome }] }, ws);
   console.log(`[sala ${meta.code}] ${conta.nome} entrou na ${r.slot} (${entry.room.players.size}/5)`);
 }
@@ -124,7 +131,8 @@ async function copiaDaSala(code) {
 async function enviarCopia(entry) {
   if (!entry.clients.size) return;
   const copia = await copiaDaSala(entry.room.code); if (!copia) return;
-  broadcast(entry, { t: 'copia', copia });
+  const s = JSON.stringify({ t: 'copia', copia });
+  for (const c of entry.clients) if (!c.convite && c.readyState === 1) c.send(s); // convidado temporário não guarda a sala
 }
 function agendarCopia(entry, ms = 2000) {
   if (entry.copiaTimer) return;
@@ -152,6 +160,24 @@ async function restaurarSala(ws, copia) {
   if (!ws.conta.salas.includes(code)) { ws.conta.salas.push(code); await store.salvarConta(ws.conta.id); }
   console.log(`[sala ${code}] restaurada pela cópia de ${ws.conta.nome}`);
   return { ok: true, code };
+}
+
+// ---------- convites temporários ----------
+const CONVITE_MS = +process.env.CONVITE_MS || 30 * 60_000;
+function limparConvites(meta, agora) {
+  meta.convites ||= {};
+  for (const [k, c] of Object.entries(meta.convites)) if (!(c.exp > agora)) delete meta.convites[k];
+}
+function convitesAtivos(meta, agora) {
+  limparConvites(meta, agora);
+  return Object.entries(meta.convites).map(([k, c]) => ({ param: `${meta.code}-${k}`, exp: c.exp })).sort((a, b) => b.exp - a.exp);
+}
+// tira o convidado da sala e fecha a conexão (o navegador dele mostra a tela de fim)
+function fimDoConvite(ws, msg) {
+  send(ws, { t: 'convite_fim', msg });
+  if (ws.entry) sairDaSala(ws, true);
+  ws.convite = null;
+  setTimeout(() => { try { ws.close(); } catch { /* */ } }, 300);
 }
 
 function sairDaSala(ws, definitivo) {
@@ -217,7 +243,46 @@ async function handle(ws, m) {
       const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       let meta = null; try { meta = await store.carregarSala(code); } catch { meta = null; }
       if (!meta) return send(ws, { t: 'erro', msg: `Sala ${code} não existe. Confira o código.`, codigo: 'sem_sala' });
+      if (meta.convidados?.[ws.conta.id] && !meta.membros[ws.conta.id]) return send(ws, { t: 'erro', msg: 'Você entrou nessa sala por um convite que já acabou. Peça um convite novo ao líder.', codigo: 'convite' });
       return entrar(ws, meta, m.pref);
+    }
+    // ---------- convite temporário (30 min): link que só funciona por um tempo ----------
+    case 'criar_convite': {
+      const entry = ws.entry; if (!entry) return send(ws, { t: 'erro', msg: 'Entre numa sala primeiro' });
+      const meta = entry.meta;
+      if (meta.dono !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Só o líder da sala pode criar convites' });
+      const agora = Date.now(); limparConvites(meta, agora);
+      if (Object.keys(meta.convites).length >= 10) return send(ws, { t: 'erro', msg: 'Já tem 10 convites ativos. Encerre os convites antes de criar outro.' });
+      const token = crypto.randomBytes(5).toString('hex').toUpperCase();
+      meta.convites[token] = { exp: agora + CONVITE_MS, criado: agora };
+      await store.salvarSala(meta.code);
+      console.log(`[sala ${meta.code}] convite de 30 min criado por ${ws.conta.nome}`);
+      return send(ws, { t: 'convite_criado', param: `${meta.code}-${token}`, exp: meta.convites[token].exp, ativos: convitesAtivos(meta, agora) });
+    }
+    case 'encerrar_convites': {
+      const entry = ws.entry; if (!entry) return;
+      const meta = entry.meta;
+      if (meta.dono !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Só o líder da sala pode encerrar convites' });
+      meta.convites = {};
+      await store.salvarSala(meta.code);
+      for (const c of [...entry.clients]) if (c.convite) fimDoConvite(c, 'O líder encerrou o convite. Valeu por jogar!');
+      return send(ws, { t: 'convite_criado', param: null, ativos: [] });
+    }
+    case 'convites': {
+      const meta = ws.entry?.meta; if (!meta || meta.dono !== ws.conta.id) return;
+      return send(ws, { t: 'convite_criado', param: null, ativos: convitesAtivos(meta, Date.now()) });
+    }
+    case 'entrar_convite': {
+      if (ws.entry) return send(ws, { t: 'erro', msg: 'Você já está numa sala' });
+      const [code, token] = String(m.convite || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').split('-');
+      let meta = null; try { meta = code ? await store.carregarSala(code) : null; } catch { meta = null; }
+      const cv = meta?.convites?.[token];
+      if (!meta || !cv) return send(ws, { t: 'erro', msg: 'Esse convite não existe ou já foi encerrado.', codigo: 'convite' });
+      if (cv.exp <= Date.now()) return send(ws, { t: 'erro', msg: 'Esse convite já expirou (valia por 30 minutos). Peça um novo.', codigo: 'convite' });
+      // uso único: o primeiro que entra fica dono do convite; se ele repassar o link, não funciona para mais ninguém
+      if (cv.conta && cv.conta !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Esse convite já foi usado por outra pessoa. Peça um convite só seu.', codigo: 'convite' });
+      if (!cv.conta) { cv.conta = ws.conta.id; await store.salvarSala(meta.code); }
+      return entrar(ws, meta, m.pref, { token, exp: cv.exp });
     }
     case 'restaurar_sala': {
       if (ws.entry) return send(ws, { t: 'restaurada', ok: false, msg: 'Você já está numa sala' });
@@ -291,7 +356,7 @@ async function handle(ws, m) {
     }
     case 'sair': {
       if (!ws.entry) return;
-      { const c = await copiaDaSala(ws.entry.room.code); if (c) send(ws, { t: 'copia', copia: c }); }
+      if (!ws.convite) { const c = await copiaDaSala(ws.entry.room.code); if (c) send(ws, { t: 'copia', copia: c }); }
       sairDaSala(ws, true);
       return send(ws, { t: 'saiu_ok' });
     }
@@ -325,6 +390,15 @@ setInterval(() => {
     if (!entry.clients.size && entry.vaziaDesde && agora - entry.vaziaDesde > 5 * 60_000) { entry.meta.tempoJogo = entry.room.worldTime(agora); store.salvarSala(code); rooms.delete(code); console.log(`[sala ${code}] fechada (vazia, continua salva)`); }
   }
 }, 50);
+// convites: quem entrou por um convite que venceu sai da sala na hora
+setInterval(() => {
+  const agora = Date.now();
+  for (const ws of wss.clients) {
+    if (!ws.convite || !ws.entry) continue;
+    const cv = ws.entry.meta.convites?.[ws.convite.token];
+    if (ws.convite.exp <= agora || !cv) fimDoConvite(ws, 'Seu convite de 30 minutos acabou. Valeu por jogar!');
+  }
+}, 1000);
 // heartbeat: derruba conexões mortas
 setInterval(() => {
   for (const ws of wss.clients) { if (!ws.vivo) { ws.terminate(); continue; } ws.vivo = false; ws.ping(); if (ws.entry) salvar(ws); } // salvamento automático

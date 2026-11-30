@@ -132,11 +132,11 @@ function restaurarFaltando(ws, url, salas) {
 }
 
 export class OnlineNet extends Emitter {
-  constructor({ nome, cor, pref, code, criar }) {
+  constructor({ nome, cor, pref, code, criar, convite }) {
     super();
     this.mode = 'online';
     this.url = serverUrl();
-    this.nome = nome; this.cor = cor; this.pref = pref; this.code = code ? code.toUpperCase() : null; this.criar = !!criar;
+    this.nome = nome; this.cor = cor; this.pref = pref; this.code = code ? code.toUpperCase() : null; this.criar = !!criar; this.convite = convite || null;
     this.pend = new Map(); this.req = 0; this.fila = [];
     this.credKey = 'abismo_cred_' + this.url;
     this.status = 'Conectando…';
@@ -160,6 +160,7 @@ export class OnlineNet extends Emitter {
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } this.recv(m); };
     ws.onclose = () => {
+      if (this.fechado && !this.primeiro) return;
       this.status = 'Conexão perdida — reconectando…';
       this.emit('status', this.status, false);
       if (this.primeiro && !this.slot) { const p = this.primeiro; this.primeiro = null; p.reject(new Error('Não foi possível conectar ao servidor')); return; }
@@ -174,14 +175,15 @@ export class OnlineNet extends Emitter {
       case 'bemvindo':
         localStorage.setItem(this.credKey, JSON.stringify({ id: m.id, token: m.token }));
         if (this.ws?.readyState === 1) restaurarFaltando(this.ws, this.url, m.salas); // o servidor processa em ordem: restaura antes de entrar
-        if (this.slot && this.code) this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.slot }));
+        if (this.convite) this.enviar(({ t: 'entrar_convite', convite: this.convite, pref: this.slot || this.pref }));
+        else if (this.slot && this.code) this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.slot }));
         else if (this.criar && !this.code) this.enviar(({ t: 'criar_sala' }));
         else this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.pref }));
         break;
       case 'sala': {
         const reconexao = !!this.slot;
-        this.slot = m.slot; this.code = m.code; this.perfil = m.perfil; this.host = m.host; this.salaNome = m.nome;
-        this.status = `Online — sala ${m.code}`;
+        this.slot = m.slot; this.code = m.code; this.perfil = m.perfil; this.host = m.host; this.salaNome = m.nome; this.conviteExp = m.convite?.exp || 0;
+        this.status = m.convite ? 'Online — convite de 30 min' : `Online — sala ${m.code}`;
         this.emit('status', this.status, true);
         if (this.primeiro) { const p = this.primeiro; this.primeiro = null; p.resolve({ slot: m.slot, code: m.code, nome: m.nome, mundo: m.mundo, snap: m.snap, perfil: m.perfil }); }
         else if (reconexao) this.emit('mundo', m.mundo);
@@ -194,6 +196,8 @@ export class OnlineNet extends Emitter {
         else this.emit('erro', m.msg);
         break;
       case 'copia': guardarCopia(this.url, m.copia); break;
+      case 'convite_fim': this.fechado = true; this.emit('convite_fim', m.msg); break;
+      case 'convite_criado': this.convitesAtivos = m.ativos || []; this.emit('convites', m); break;
       case 'voz': this.emit('voz', m.de, m.d); break;
       case 'snap': this.emit('snap', m.snap, m.proj || []); break;
       case 'ev': this.emit('ev', m.ev); break;
