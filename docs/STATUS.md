@@ -1,5 +1,29 @@
 # ABISMO DE SUCATA — status da v0.9 (22/11/2026)
 
+## Novidades da v3.0: DEEP LOOT (novo nome), mundo aberto e Caverna dos Guardiões
+- **Nome e link:** o jogo agora se chama **DEEP LOOT**, com o logo da arte no menu.
+  - Link novo: **https://deeploot.onrender.com** (serviço `deeploot` do `render.yaml`).
+  - O endereço antigo `abismo-de-sucata.onrender.com` redireciona para o novo.
+- **Mundo aberto** (no lugar do "jogar sozinho"):
+  - Servidores públicos MUNDO2, MUNDO3… Quem entra cai no primeiro com vaga (5 por servidor); um novo só é criado quando todos lotam.
+  - O progresso no mundo aberto é um só (pasta `PUBLIC`), igual em qualquer servidor aberto. Salas privadas continuam com o progresso separado.
+  - Cor ou nome repetidos são ajustados sozinhos. Há uma cópia assinada do progresso no aparelho (`copia_publico`).
+- **Convites de 30 min / 2 h removidos.** Fica só o link permanente da sala.
+- **Caverna dos Guardiões** (`shared/bosses.js`, `client/src/entities/caverna.js`, `arena.js`, `guardioes.js`, `client/src/game/guardioes.js`):
+  - Escada de pedra no morro oposto à estátua. No salão, 3 portas-cofre: FÁCIL (Colosso de Sucata), MÉDIO (Guardião da Fornalha) e DIFÍCIL (Escavador Cego).
+  - E na porta: entrar sozinho, convidar todos ou escolher jogadores (15 s para aceitar com Y/N). Começa com quem aceitou.
+  - A batalha acontece numa arena só do grupo, longe do mapa. Só se sai vencendo (volta para a escada da caverna com o prêmio) ou caindo (volta para a base). Ninguém entra em duas batalhas.
+  - Vida dos guardiões: 2.600 / 5.600 / 10.500 (+55% por jogador). O ponto que brilha leva 2× o dano. Cada jogador tem 100 de vida.
+  - Ataques:
+    - Colosso: arranca pedra da parede e joga, onda de choque (pule!), soco, investida.
+    - Fornalha: pedras de lava (deixam poças), sopro de fogo, rachaduras, chuva de brasas.
+    - Escavador: entra na terra e sai embaixo de alguém, broca arremessada com corrente, garras, desabamento do teto.
+  - Prêmio S$ 700 / 1.500 / 2.500, dividido entre quem vence.
+  - Peças da estátua: Fácil = tênis E, tênis D, perna E, perna D. Médio = mão E, mão D, braço E, braço D. Difícil = tronco (2 partes) e cabeça. Depois de ter as peças, só ganha o dinheiro.
+  - As peças não ficam mais no fundo do lago. A placa da estátua diz "Conquiste batalhando com os bosses na caverna".
+- **Teste temporário:** o item "Saco de lixo" vale S$ 1.000.000 (voltar para 18).
+- **Testes:** `tests/e2e_mundo_aberto.mjs` (10) e `tests/e2e_guardioes.mjs` (12), mais 4 testes de regras dos guardiões.
+
 ## Novidades da v2.0: modo celular
 - Celular (tela de toque) abre sozinho com controles de toque; o computador continua igual. `?celular` / `?computador` no link forçam um ou outro.
 - Joystick à esquerda (aparece onde o dedo encosta; empurrar até o fim corre), arrastar à direita olha.
