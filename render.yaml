@@ -6,7 +6,7 @@
 # Para salvar as salas para sempre: troque plan para "starter" e descomente o bloco "disk".
 services:
   - type: web
-    name: abismo-de-sucata
+    name: deeploot
     runtime: node
     plan: free
     buildCommand: npm install --omit=dev

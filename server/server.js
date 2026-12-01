@@ -1,4 +1,4 @@
-// ABISMO DE SUCATA — servidor autoritativo (HTTP estático + WebSocket).
+// DEEP LOOT — servidor autoritativo (HTTP estático + WebSocket).
 //   npm install && npm start      → http://localhost:8080
 // Variáveis: PORT (padrão 8080), DATA_DIR (padrão ./data), ORIGENS (lista separada por vírgula, opcional),
 //   SEGREDO (opcional; assina as cópias das salas guardadas nos aparelhos dos jogadores — o render.yaml gera um)
@@ -24,12 +24,27 @@ const SEGREDO = process.env.SEGREDO || '';
 const store = new Store(DATA_DIR);
 const rooms = new Map(); // salas abertas agora: code -> { room, clients:Set, vaziaDesde, meta }
 const MAX_SALAS_POR_CONTA = 12;
+// ---------- mundo aberto: servidores públicos (como no Roblox) ----------
+// Todos os servidores abertos usam o MESMO progresso do jogador (pasta PUBLIC). Entra no primeiro que não está
+// cheio; só cria outro quando todos estão lotados. Salas privadas continuam com o progresso separado por sala.
+const PUB = 'PUBLIC';
+const PUB_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const pubCode = (i) => 'MUNDO' + PUB_CHARS[i];
+const perfilCode = (meta) => (meta.publica ? PUB : meta.code);
+function pubMeta(i) {
+  const code = pubCode(i);
+  let meta = store.salas.get(code);
+  if (!meta) { meta = { code, nome: `Mundo aberto ${i + 1}`, dono: null, donoNome: '', seed: 424242, criadaEm: Date.now(), tempoJogo: 0, membros: {}, publica: true }; store.salas.set(code, meta); }
+  return meta;
+}
 
 // ------------------------------------------------------------ HTTP estático
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    // o jogo mudou de nome: o endereço antigo (Abismo de Sucata) manda todo mundo para o novo
+    if (url.pathname !== '/saude' && /^abismo-de-sucata\.onrender\.com$/i.test(req.headers.host || '')) { res.writeHead(301, { location: 'https://deeploot.onrender.com' + url.pathname + url.search }); return res.end(); }
     if (url.pathname === '/saude') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, salas: rooms.size, proto: PROTO })); }
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/' || rel === '') rel = '/client/index.html';
@@ -62,8 +77,8 @@ function sincronizarPerfis(entry, evs, exceto) {
 // salva tudo o que é do jogador (progresso na sala, conta) e a sala
 function salvar(ws) {
   const ps = [];
-  if (ws.entry && ws.conta) ps.push(store.salvarPerfil(ws.entry.room.code, ws.conta.id));
-  if (ws.entry) { ws.entry.meta.tempoJogo = ws.entry.room.worldTime(Date.now()); ps.push(store.salvarSala(ws.entry.room.code)); }
+  if (ws.entry && ws.conta) ps.push(store.salvarPerfil(perfilCode(ws.entry.meta), ws.conta.id));
+  if (ws.entry && !ws.entry.meta.publica) { ws.entry.meta.tempoJogo = ws.entry.room.worldTime(Date.now()); ps.push(store.salvarSala(ws.entry.room.code)); }
   return Promise.all(ps);
 }
 
@@ -81,6 +96,7 @@ async function abrirSala(meta) {
   let entry = rooms.get(meta.code);
   if (!entry) {
     const room = new Room({ code: meta.code, seed: meta.seed, now: Date.now(), horaInicial: meta.tempoJogo || 0 });
+    room.publica = !!meta.publica;
     entry = { room, clients: new Set(), vaziaDesde: 0, meta };
     rooms.set(meta.code, entry);
     console.log(`[sala ${meta.code}] aberta (${meta.nome} de ${meta.donoNome})`);
@@ -88,10 +104,10 @@ async function abrirSala(meta) {
   return entry;
 }
 
-async function entrar(ws, meta, pref, convite = null) {
+async function entrar(ws, meta, pref) {
   const entry = await abrirSala(meta);
   const conta = ws.conta;
-  const profile = await store.carregarPerfil(meta.code, conta);
+  const profile = await store.carregarPerfil(perfilCode(meta), conta);
   profile.nome = conta.nome; profile.cor = conta.cor;
   const membro = meta.membros[conta.id];
   const r = entry.room.join(profile, membro?.slot || pref, Date.now());
@@ -101,18 +117,13 @@ async function entrar(ws, meta, pref, convite = null) {
   ws.entry = entry; ws.slot = r.slot; ws.profile = profile;
   entry.clients.add(ws); entry.vaziaDesde = 0;
   // a sala entra na lista do jogador e ele guarda a mesma estação para as próximas vezes
-  // quem entrou por convite temporário não vira membro: a sala não entra na lista dele e o código não funciona depois
-  if (convite && !meta.membros[conta.id]) {
-    ws.convite = { code: meta.code, token: convite.token, exp: convite.exp };
-    (meta.convidados ||= {})[conta.id] = { nome: conta.nome, visto: Date.now() };
-  } else {
-    ws.convite = null;
+  if (!meta.publica) {
     meta.membros[conta.id] = { nome: conta.nome, slot: r.slot, cor: conta.cor, visto: Date.now() };
     if (!conta.salas.includes(meta.code)) { conta.salas.push(meta.code); store.salvarConta(conta.id); }
   }
   await salvar(ws);
   agendarCopia(entry, 300);
-  send(ws, { t: 'sala', code: meta.code, nome: meta.nome, slot: r.slot, reconectou: !!r.reconectou, mundo: entry.room.worldSnapshot(), snap: entry.room.snapshot(), perfil: profile, host: meta.dono === conta.id, convite: ws.convite ? { exp: ws.convite.exp } : null });
+  send(ws, { t: 'sala', code: meta.code, nome: meta.nome, slot: r.slot, reconectou: !!r.reconectou, mundo: entry.room.worldSnapshot(), snap: entry.room.snapshot(), perfil: profile, host: meta.dono === conta.id, publica: !!meta.publica });
   broadcast(entry, { t: 'ev', ev: [{ t: 'entrou', slot: r.slot, nome: conta.nome }] }, ws);
   console.log(`[sala ${meta.code}] ${conta.nome} entrou na ${r.slot} (${entry.room.players.size}/5)`);
 }
@@ -128,11 +139,27 @@ async function copiaDaSala(code) {
   const dados = { v: 1, code, ts: Date.now(), meta: { ...meta, tempoJogo: rooms.get(code)?.room.worldTime(Date.now()) ?? meta.tempoJogo }, perfis, contas };
   return { dados, sig: assinar(dados, SEGREDO) };
 }
+// cópia do progresso do mundo aberto (uma por jogador, assinada), para voltar se o servidor esquecer
+async function copiaPublica(ws) {
+  const p = await store.espiarPerfil(PUB, ws.conta.id); const r = await store.contaRec(ws.conta.id);
+  if (!p || !r) return null;
+  const dados = { v: 1, publico: true, id: ws.conta.id, ts: Date.now(), perfil: p, conta: { tokenHash: r.tokenHash, nome: r.conta.nome, cor: r.conta.cor } };
+  return { dados, sig: assinar(dados, SEGREDO) };
+}
+function copiaPublicaValida(copia, id) {
+  const d = copia?.dados;
+  if (!d || d.v !== 1 || !d.publico || d.id !== id || !d.perfil || typeof d.perfil !== 'object') return false;
+  if (SEGREDO) {
+    const a = Buffer.from(String(copia.sig || '')), b = Buffer.from(assinar(d, SEGREDO));
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  }
+  return true;
+}
 async function enviarCopia(entry) {
   if (!entry.clients.size) return;
+  if (entry.meta.publica) { for (const c of entry.clients) { const cp = await copiaPublica(c); if (cp) send(c, { t: 'copia_publico', copia: cp }); } return; }
   const copia = await copiaDaSala(entry.room.code); if (!copia) return;
-  const s = JSON.stringify({ t: 'copia', copia });
-  for (const c of entry.clients) if (!c.convite && c.readyState === 1) c.send(s); // convidado temporário não guarda a sala
+  broadcast(entry, { t: 'copia', copia });
 }
 function agendarCopia(entry, ms = 2000) {
   if (entry.copiaTimer) return;
@@ -160,24 +187,6 @@ async function restaurarSala(ws, copia) {
   if (!ws.conta.salas.includes(code)) { ws.conta.salas.push(code); await store.salvarConta(ws.conta.id); }
   console.log(`[sala ${code}] restaurada pela cópia de ${ws.conta.nome}`);
   return { ok: true, code };
-}
-
-// ---------- convites temporários ----------
-const CONVITE_MS = +process.env.CONVITE_MS || 30 * 60_000;
-function limparConvites(meta, agora) {
-  meta.convites ||= {};
-  for (const [k, c] of Object.entries(meta.convites)) if (!(c.exp > agora)) delete meta.convites[k];
-}
-function convitesAtivos(meta, agora) {
-  limparConvites(meta, agora);
-  return Object.entries(meta.convites).map(([k, c]) => ({ param: `${meta.code}-${k}`, exp: c.exp })).sort((a, b) => b.exp - a.exp);
-}
-// tira o convidado da sala e fecha a conexão (o navegador dele mostra a tela de fim)
-function fimDoConvite(ws, msg) {
-  send(ws, { t: 'convite_fim', msg });
-  if (ws.entry) sairDaSala(ws, true);
-  ws.convite = null;
-  setTimeout(() => { try { ws.close(); } catch { /* */ } }, 300);
 }
 
 function sairDaSala(ws, definitivo) {
@@ -238,52 +247,26 @@ async function handle(ws, m) {
       const meta = await store.criarSala(ws.conta);
       return entrar(ws, meta, 'N');
     }
+    case 'entrar_publico': {
+      if (ws.entry) return send(ws, { t: 'erro', msg: 'Você já está numa sala' });
+      // o servidor esqueceu o progresso do mundo aberto (reiniciou sem disco): volta pela cópia do aparelho
+      if (m.copia && copiaPublicaValida(m.copia, ws.conta.id) && !(await store.espiarPerfil(PUB, ws.conta.id))) {
+        store.perfis.set(PUB + '/' + ws.conta.id, migrateProfile(m.copia.dados.perfil)); await store.salvarPerfil(PUB, ws.conta.id);
+        console.log(`[mundo aberto] progresso de ${ws.conta.nome} voltou pela cópia do aparelho`);
+      }
+      // 1) se caiu há pouco, volta para o mesmo servidor; 2) o primeiro que não está cheio; 3) cria o próximo
+      let alvo = -1;
+      for (let i = 0; i < PUB_CHARS.length && alvo < 0; i++) { const e = rooms.get(pubCode(i)); if (e) for (const pl of e.room.players.values()) if (pl.profile.id === ws.conta.id) alvo = i; }
+      for (let i = 0; i < PUB_CHARS.length && alvo < 0; i++) { const e = rooms.get(pubCode(i)); if (!e || e.room.players.size < 5) alvo = i; }
+      if (alvo < 0) return send(ws, { t: 'erro', msg: 'Todos os mundos abertos estão lotados. Tente daqui a pouco ou crie uma sala.' });
+      return entrar(ws, pubMeta(alvo), m.pref);
+    }
     case 'entrar_sala': {
       if (ws.entry) return send(ws, { t: 'erro', msg: 'Você já está numa sala' });
       const code = String(m.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
       let meta = null; try { meta = await store.carregarSala(code); } catch { meta = null; }
       if (!meta) return send(ws, { t: 'erro', msg: `Sala ${code} não existe. Confira o código.`, codigo: 'sem_sala' });
-      if (meta.convidados?.[ws.conta.id] && !meta.membros[ws.conta.id]) return send(ws, { t: 'erro', msg: 'Você entrou nessa sala por um convite que já acabou. Peça um convite novo ao líder.', codigo: 'convite' });
       return entrar(ws, meta, m.pref);
-    }
-    // ---------- convite temporário (30 min): link que só funciona por um tempo ----------
-    case 'criar_convite': {
-      const entry = ws.entry; if (!entry) return send(ws, { t: 'erro', msg: 'Entre numa sala primeiro' });
-      const meta = entry.meta;
-      if (meta.dono !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Só o líder da sala pode criar convites' });
-      const agora = Date.now(); limparConvites(meta, agora);
-      if (Object.keys(meta.convites).length >= 10) return send(ws, { t: 'erro', msg: 'Já tem 10 convites ativos. Encerre os convites antes de criar outro.' });
-      const token = crypto.randomBytes(5).toString('hex').toUpperCase();
-      const dur = m.min === 120 ? CONVITE_MS * 4 : CONVITE_MS; // 30 min ou 2 horas
-      meta.convites[token] = { exp: agora + dur, criado: agora, min: Math.round(dur / 60000) };
-      await store.salvarSala(meta.code);
-      console.log(`[sala ${meta.code}] convite de ${meta.convites[token].min} min criado por ${ws.conta.nome}`);
-      return send(ws, { t: 'convite_criado', param: `${meta.code}-${token}`, exp: meta.convites[token].exp, ativos: convitesAtivos(meta, agora) });
-    }
-    case 'encerrar_convites': {
-      const entry = ws.entry; if (!entry) return;
-      const meta = entry.meta;
-      if (meta.dono !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Só o líder da sala pode encerrar convites' });
-      meta.convites = {};
-      await store.salvarSala(meta.code);
-      for (const c of [...entry.clients]) if (c.convite) fimDoConvite(c, 'O líder encerrou o convite. Valeu por jogar!');
-      return send(ws, { t: 'convite_criado', param: null, ativos: [] });
-    }
-    case 'convites': {
-      const meta = ws.entry?.meta; if (!meta || meta.dono !== ws.conta.id) return;
-      return send(ws, { t: 'convite_criado', param: null, ativos: convitesAtivos(meta, Date.now()) });
-    }
-    case 'entrar_convite': {
-      if (ws.entry) return send(ws, { t: 'erro', msg: 'Você já está numa sala' });
-      const [code, token] = String(m.convite || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').split('-');
-      let meta = null; try { meta = code ? await store.carregarSala(code) : null; } catch { meta = null; }
-      const cv = meta?.convites?.[token];
-      if (!meta || !cv) return send(ws, { t: 'erro', msg: 'Esse convite não existe ou já foi encerrado.', codigo: 'convite' });
-      if (cv.exp <= Date.now()) return send(ws, { t: 'erro', msg: 'Esse convite já expirou. Peça um novo.', codigo: 'convite' });
-      // uso único: o primeiro que entra fica dono do convite; se ele repassar o link, não funciona para mais ninguém
-      if (cv.conta && cv.conta !== ws.conta.id) return send(ws, { t: 'erro', msg: 'Esse convite já foi usado por outra pessoa. Peça um convite só seu.', codigo: 'convite' });
-      if (!cv.conta) { cv.conta = ws.conta.id; await store.salvarSala(meta.code); }
-      return entrar(ws, meta, m.pref, { token, exp: cv.exp });
     }
     case 'restaurar_sala': {
       if (ws.entry) return send(ws, { t: 'restaurada', ok: false, msg: 'Você já está numa sala' });
@@ -357,7 +340,7 @@ async function handle(ws, m) {
     }
     case 'sair': {
       if (!ws.entry) return;
-      if (!ws.convite) { const c = await copiaDaSala(ws.entry.room.code); if (c) send(ws, { t: 'copia', copia: c }); }
+      { const c = await copiaDaSala(ws.entry.room.code); if (c) send(ws, { t: 'copia', copia: c }); }
       sairDaSala(ws, true);
       return send(ws, { t: 'saiu_ok' });
     }
@@ -388,18 +371,9 @@ setInterval(() => {
       broadcast(entry, snap);
     }
     // sala vazia sai da memória (continua salva em disco; volta igual quando alguém entrar com o código)
-    if (!entry.clients.size && entry.vaziaDesde && agora - entry.vaziaDesde > 5 * 60_000) { entry.meta.tempoJogo = entry.room.worldTime(agora); store.salvarSala(code); rooms.delete(code); console.log(`[sala ${code}] fechada (vazia, continua salva)`); }
+    if (!entry.clients.size && entry.vaziaDesde && agora - entry.vaziaDesde > 5 * 60_000) { entry.meta.tempoJogo = entry.room.worldTime(agora); if (!entry.meta.publica) store.salvarSala(code); rooms.delete(code); console.log(`[sala ${code}] fechada (vazia, continua salva)`); }
   }
 }, 50);
-// convites: quem entrou por um convite que venceu sai da sala na hora
-setInterval(() => {
-  const agora = Date.now();
-  for (const ws of wss.clients) {
-    if (!ws.convite || !ws.entry) continue;
-    const cv = ws.entry.meta.convites?.[ws.convite.token];
-    if (ws.convite.exp <= agora || !cv) fimDoConvite(ws, 'Seu tempo de convite acabou. Valeu por jogar!');
-  }
-}, 1000);
 // heartbeat: derruba conexões mortas
 setInterval(() => {
   for (const ws of wss.clients) { if (!ws.vivo) { ws.terminate(); continue; } ws.vivo = false; ws.ping(); if (ws.entry) salvar(ws); } // salvamento automático
@@ -413,5 +387,5 @@ async function desligar() {
 }
 process.on('SIGTERM', desligar); process.on('SIGINT', desligar);
 
-server.listen(PORT, () => console.log(`ABISMO DE SUCATA — servidor em http://localhost:${PORT}  (dados em ${DATA_DIR})`));
+server.listen(PORT, () => console.log(`DEEP LOOT — servidor em http://localhost:${PORT}  (dados em ${DATA_DIR})`));
 export { server, rooms };

@@ -49,7 +49,7 @@ test.after(() => { proc.kill(); });
 test('HTTP serve o cliente e a rota de saúde', async () => {
   const r = await fetch(`http://localhost:${PORT}/`);
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /ABISMO DE SUCATA/);
+  assert.match(await r.text(), /DEEP LOOT/);
   const s = await (await fetch(`http://localhost:${PORT}/saude`)).json();
   assert.equal(s.ok, true);
   const sh = await fetch(`http://localhost:${PORT}/shared/rules.js`);

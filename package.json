@@ -1,5 +1,5 @@
 {
-  "name": "abismo-de-sucata",
+  "name": "deep-loot",
   "version": "0.1.0",
   "description": "Jogo 3D cooperativo (1-4 jogadores) de exploração e recuperação de sucata num lago abissal. WebGL2 + servidor WebSocket autoritativo.",
   "type": "module",

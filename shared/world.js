@@ -1,4 +1,4 @@
-// ABISMO DE SUCATA — geografia compartilhada (cliente + servidor).
+// DEEP LOOT — geografia compartilhada (cliente + servidor).
 // Unidades: metros. Superfície da água em y = 0. Centro do lago em (0, 0).
 // Tudo aqui é determinístico: o servidor usa as mesmas funções para validar
 // posições, gerar sucata no fundo e checar colisões.

@@ -1,4 +1,4 @@
-// ABISMO DE SUCATA — regras autoritativas.
+// DEEP LOOT — regras autoritativas.
 // Este módulo roda no SERVIDOR (multiplayer) e também no "servidor local" do navegador (modo solo).
 // O cliente nunca altera dinheiro, inventário ou estado de outro jogador diretamente: envia ações,
 // e estas funções validam (distância, saldo, capacidade, cooldown) e devolvem eventos.

@@ -1,4 +1,4 @@
-// ABISMO DE SUCATA — Sala (instância temporária do lago).
+// DEEP LOOT — Sala (instância temporária do lago).
 // Usada pelo servidor WebSocket (multiplayer real) e pelo servidor local do navegador (modo solo).
 // A sala NÃO é dona da progressão: cada jogador traz o próprio perfil, que é salvo fora daqui.
 
@@ -35,6 +35,13 @@ export class Room {
       }
     }
     if (this.players.size >= MAX_JOGADORES) return { ok: false, msg: `Sala cheia (${MAX_JOGADORES}/${MAX_JOGADORES})`, codigo: 'sala_cheia' };
+    // mundo aberto: gente desconhecida pode ter a mesma cor ou o mesmo nome — o jogo ajusta sozinho
+    if (this.publica) {
+      const usadas = this.coresUsadas();
+      if (usadas.includes(profile.cor)) { const livre = CORES_JOGADOR.findIndex((_, i) => !usadas.includes(i)); if (livre >= 0) profile.cor = livre; }
+      const nomes = new Set([...this.players.values()].map((o) => o.profile.nome.trim().toLowerCase()));
+      if (nomes.has(profile.nome.trim().toLowerCase())) { let k = 2; while (nomes.has(`${profile.nome} ${k}`.toLowerCase())) k++; profile.nome = `${profile.nome.slice(0, 15)} ${k}`; }
+    }
     // cores e nomes não se repetem na mesma sala
     for (const o of this.players.values()) {
       if (o.profile.cor === profile.cor) return { ok: false, msg: `Alguém já está com essa cor (${CORES_JOGADOR[profile.cor]?.nome || ''}). Escolha outra.`, codigo: 'cor_repetida', usadas: this.coresUsadas() };
