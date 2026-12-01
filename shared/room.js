@@ -4,6 +4,7 @@
 
 import { avancarMissao, applyAction, createWorld, tickWorld, stepProjectiles, checkSurface, checkDiscovery, estaNaEstacao, tickKraken, krakenPublico, tickTubarao, tubaraoPublico, uid, darFilhoteKraken, rendaAquario } from './rules.js';
 import { STATIONS, stationById, hourOfDay, terrainHeight, estacaoParaMundo, BARRACA_CORRIDA, LAKE_R, VAGA_CARRO, estacaoYaw, PISTA_R } from './world.js';
+import { criarBatalhas, acaoGuardiao, tickGuardioes, guardioesPublico } from './bosses.js';
 import { CORES_JOGADOR, KRAKEN, CORRIDA, divisaoCorrida, DOACAO, ESPECIES, capPeixes, VEICULOS, CORRIDA_CARRO, divisaoCorridaCarro, ARMAS } from './data.js';
 
 export const MAX_JOGADORES = 5;
@@ -13,6 +14,9 @@ export class Room {
   constructor({ code, seed = 1, now = Date.now(), rnd = Math.random, horaInicial = 0 }) {
     this.code = code;
     this.world = createWorld(seed);
+    // guardiões da caverna (batalhas e convites desta sessão)
+    this.guardioes = criarBatalhas();
+    this.world.guardioes = this.guardioes;
     this.players = new Map(); // slot -> runtime
     this.t0 = now;
     this.timeOffset = horaInicial; // segundos de jogo já decorridos
@@ -133,6 +137,10 @@ export class Room {
       const res = this.veicAcao(slot, pl, a, now);
       return { res, events: res.events || [], dirty: false };
     }
+    if (typeof a?.tipo === 'string' && a.tipo.startsWith('guardiao_')) {
+      const res = acaoGuardiao(this.guardioes, a, { slot, pl, players: this.players, now });
+      return { res, events: res.events || [], dirty: false };
+    }
     if (a?.tipo === 'doar' || a?.tipo === 'doar_responder') {
       const res = this.doacaoAcao(slot, pl, a, now);
       return { res, events: res.events || [], dirty: res.ok && a.tipo === 'doar_responder' && !!a.aceitar };
@@ -159,6 +167,7 @@ export class Room {
     this.premiarKraken(ev);
     ev.push(...tickWorld(this.world, now, this.rnd));
     ev.push(...tickKraken(this.world, now, this.rnd));
+    ev.push(...tickGuardioes(this.guardioes, this.players, now, dt, this.rnd));
     ev.push(...tickTubarao(this.world, now, this.rnd));
     ev.push(...this.tickCorrida(now));
     if (this.doacoes) for (const [alvo, d] of this.doacoes) if (d.ate < now) { this.doacoes.delete(alvo); ev.push({ t: 'doacao_resposta', id: d.id, de: d.de, alvo, aceitou: false, expirou: true }); }
@@ -497,7 +506,7 @@ export class Room {
   snapshot(now = Date.now()) {
     const players = {};
     for (const [slot, pl] of this.players) players[slot] = this.publicPlayer(pl, now);
-    return { code: this.code, tempo: this.worldTime(now), players, kraken: krakenPublico(this.world.kraken, now), tubarao: tubaraoPublico(this.world, now), corrida: this.corridaPublica(now), veiculos: this.veiculosPublicos() };
+    return { code: this.code, tempo: this.worldTime(now), players, kraken: krakenPublico(this.world.kraken, now), guardioes: guardioesPublico(this.guardioes, now), tubarao: tubaraoPublico(this.world, now), corrida: this.corridaPublica(now), veiculos: this.veiculosPublicos() };
   }
   worldSnapshot() {
     return { items: Object.values(this.world.items), projeteis: this.world.projeteis };

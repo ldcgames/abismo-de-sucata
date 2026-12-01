@@ -3,7 +3,7 @@
 import { Geo, lathe, icosphere, tube, cylinder, sphere, noisy, plane, MAT } from '../engine/geometry.js';
 import { Node } from '../engine/renderer.js';
 import { m4, quat } from '../engine/math.js';
-import { terrainHeight, terrainNormal, LAKE_R, STATIONS, makeRng, noise3, PLAY_R, ESTATUA } from '../../shared/world.js';
+import { terrainHeight, terrainNormal, LAKE_R, STATIONS, makeRng, noise3, PLAY_R, ESTATUA, cavUV } from '../../shared/world.js';
 
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -203,6 +203,7 @@ export class Vegetation {
       if (Math.hypot(x - ESTATUA.x, z - ESTATUA.z) < (minStation > 10 ? 24 : 13)) return false; // praça da estátua
       const r = Math.hypot(x, z);
       if (Math.abs(r - (LAKE_R + 52)) < 4.5) return false; // trilha
+      { const [u, v] = cavUV(x, z); if (u > -33 && u < 8 && Math.abs(v) < 12) return false; } // escada e boca da caverna dos guardiões
       return true;
     };
     for (let i = 0; i < nForest; i++) {

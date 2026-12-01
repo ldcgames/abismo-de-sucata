@@ -142,7 +142,7 @@ export class Statue {
     for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + Math.PI / 4; b.put(cylinder(0.12, 0.14, 1.2, 12), [Math.cos(a) * 6.6, 0.85, Math.sin(a) * 6.6], [0, 0, 0], 1, [0.2, 0.2, 0.22]); b.put(sphere(0.22, 14, 10), [Math.cos(a) * 6.6, 1.55, Math.sin(a) * 6.6], [0, 0, 0], 1, [1, 0.92, 0.7]); }
     const base = new Node('pedestal'); base.mesh = R.createMesh(b, { rough: 0.6, metal: 0.1 }); this.root.add(base);
     // placas
-    const pl = textQuad(R, ['ESTÁTUA DO ABISMO', 'O multiplicador de dinheiro aumenta conforme as peças', 'Cada peça +0,6× · Cabeça +3× · Máximo 10×', 'Ordem: tênis → pernas → tronco → braços → mãos → cabeça', 'As peças estão no fundo do lago (precisa de submarino evoluído)'], 3.2, 1.5, { px: 1100, bg: '#2a2418', border: '#d9b44a' });
+    const pl = textQuad(R, ['CONQUISTE BATALHANDO COM OS BOSSES NA CAVERNA', 'Cada vitória contra um guardião da caverna dá uma peça', 'Fácil: tênis e pernas · Médio: mãos e braços · Difícil: tronco e cabeça', 'Cada peça +0,6× no dinheiro · Cabeça +3× · Máximo 10×', 'A caverna fica no morro do outro lado do lago (suba a escada)'], 3.2, 1.5, { px: 1100, bg: '#2a2418', border: '#d9b44a' });
     pl.at(0, 2.15, 1.72); this.root.add(pl);
     this.placa = null; this.placaTxt = '';
     // boneco (cada peça é um nó; o material troca de ferrugem para ouro)

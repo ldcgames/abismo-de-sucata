@@ -165,6 +165,8 @@ export class UI {
       $('painelTitulo').textContent = '🏁 Corridas';
       abas.innerHTML = '';
       html = this.g.painelCorridaHtml();
+    } else if (this.aberto === 'porta') {
+      $('painelTitulo').textContent = '🚪 Porta-cofre dos guardiões'; abas.innerHTML = ''; html = this.g.painelPortaHtml();
     } else if (this.aberto === 'sala') {
       $('painelTitulo').textContent = this.g.net.publica ? 'Mundo aberto' : 'Sala e convite';
       abas.innerHTML = '';
@@ -185,6 +187,7 @@ export class UI {
     corpo.querySelectorAll('[data-escolher]').forEach((b) => (b.onclick = () => { const s = b.dataset.escolher, sel = this.g.corridaSel; if (sel.has(s)) sel.delete(s); else sel.add(s); this.render(); }));
     corpo.querySelectorAll('[data-chamar]').forEach((b) => (b.onclick = async () => { b.disabled = true; await this.g.chamarCorrida(); if (this.aberto) this.render(); }));
     corpo.querySelectorAll('[data-modo-corrida]').forEach((b) => (b.onclick = () => { this.g.corridaModo = b.dataset.modoCorrida; this.render(); }));
+    if (this.aberto === 'porta') this.g.ligarPainelPorta(corpo);
     corpo.querySelectorAll('[data-copiar]').forEach((b) => (b.onclick = () => { navigator.clipboard?.writeText(b.dataset.copiar).then(() => this.aviso('Copiado!', 'ok')).catch(() => this.aviso('Copie manualmente o texto acima', 'info')); }));
   }
   btn(label, a, disabled = false, title = '') { return `<button data-acao='${esc(JSON.stringify(a))}' ${disabled ? 'disabled' : ''} title="${esc(title)}">${label}</button>`; }

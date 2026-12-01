@@ -288,10 +288,8 @@ test('armas: compra em ordem, munição, tiro derruba 2 s (pistola) e empurra; b
 
 test('estátua: peças em ordem, guardar a que não encaixa, multiplicador até 10× e estátua completa', () => {
   const r = mkRoom(); r.join(np('a'), 'N', T0); const pl = r.players.get('N'); const p = pl.profile;
-  const pecas = Object.values(r.world.items).filter((x) => x.pessoal);
-  assert.equal(pecas.length, 11, '11 peças (2 tênis, 2 pernas, 2 troncos, 2 braços, 2 mãos, cabeça)');
-  assert.ok(pecas.every((x) => x.y < -300), 'nenhuma perto da superfície');
-  assert.ok(r.world.items.estatua_cabeca.y < -4200, 'a cabeça fica no final');
+  // as peças não ficam mais no fundo do lago (vêm dos guardiões); peças antigas guardadas ainda encaixam
+  assert.equal(Object.values(r.world.items).filter((x) => x.tipo.startsWith('estatua_')).length, 0, 'nenhuma peça no lago');
   pl.modo = 'terra'; pl.pos = [ESTATUA.x + 3, 1.6, ESTATUA.z];
   // perna sem tênis: não encaixa
   p.deposito.push({ uid: 'x1', tipo: 'estatua_perna_e' });
@@ -309,20 +307,6 @@ test('estátua: peças em ordem, guardar a que não encaixa, multiplicador até 
   const st = STATIONS.find((s) => s.id === 'N'); pl.pos = [st.pad[0], 1.6, st.pad[1]];
   p.carga.push({ uid: 'lt', tipo: 'lata' }); const d0 = p.dinheiro;
   r.action('N', { tipo: 'vender', uid: 'lt' }, T0); assert.equal(p.dinheiro, d0 + SUCATA.lata.valor * 10);
-});
-
-test('peça da estátua é pessoal: um jogador pega e continua no mundo para o amigo', () => {
-  const r = mkRoom(); r.join(np('a'), 'N', T0); r.join(np('b'), 'L', T0);
-  const A = r.players.get('N'), B = r.players.get('L');
-  const it = Object.values(r.world.items).find((x) => x.tipo === 'estatua_tenis_e');
-  for (const P of [A, B]) { P.modo = 'sub'; P.sub.pos = [it.x + 1.2, it.y + 1, it.z]; P.profile.sub.braco = 3; P.profile.sub.carga = 3; P.profile.sub.casco = 3; }
-  assert.equal(r.action('N', { tipo: 'coletar', item: it.id }, T0).res.ok, true);
-  assert.ok(r.world.items[it.id], 'continua no mundo');
-  assert.equal(r.action('N', { tipo: 'coletar', item: it.id }, T0).res.ok, false, 'não pega duas vezes');
-  assert.equal(r.action('L', { tipo: 'coletar', item: it.id }, T0).res.ok, true, 'o amigo também pega a dele');
-  A.sub.pos = [0, -5, 0]; B.sub.pos = [5, -5, 0]; // amigos longe (sem ajuda na garra)
-  const fraco = np('c'); r.join(fraco, 'SE', T0); const C = r.players.get('SE'); C.modo = 'sub'; C.sub.pos = [it.x + 1.2, it.y + 1, it.z];
-  assert.equal(r.action('SE', { tipo: 'coletar', item: it.id }, T0).res.ok, false, 'garra inicial não ergue a peça');
 });
 
 test('missões rápidas: sempre 3, completam sozinhas, pagam na hora e são trocadas', () => {
@@ -863,4 +847,103 @@ test('corrida de carro: volta no lago pelos checkpoints em ordem; vencedor +500,
   ini.checkpoints.forEach((cp, i) => { r.veiculos.get('L').pos = cp.slice(); const res = r.action('L', { tipo: 'corrida_checkpoint', id: ini.id, i }, t + i).res; assert.equal(res.ok, true, 'cp ' + i); fim = res.events.find((e) => e.t === 'corrida_fim') || fim; });
   assert.ok(fim); assert.equal(fim.vencedor, 'L');
   assert.equal(B.profile.dinheiro, 2500); assert.equal(A.profile.dinheiro + C.profile.dinheiro, 4000 - 500);
+});
+
+// ------------------------------------------------------------------ guardiões da caverna
+import { GUARDIOES, VIDA_JOGADOR } from '../shared/bosses.js';
+import { CAV, CAV_PORTAS, cavXZ, cavUV, arenaCentro, ARENA, chaoEscada, ESCADA, alturaEscada, naCaverna } from '../shared/world.js';
+const naPorta = (pl, nivel) => { const P = CAV_PORTAS.find((p) => p.nivel === nivel); const [x, z] = cavXZ(P.uf, P.vf); pl.modo = 'terra'; pl.pos = [x, CAV.FY, z]; };
+const tickAte = (r, t0, t1, passo = 50) => { const ev = []; for (let t = t0; t <= t1; t += passo) ev.push(...r.tick(t, passo / 1000)); return ev; };
+
+test('caverna: escada com degraus que dá para subir, túnel e salão com as 3 portas', () => {
+  // degraus de no máximo 0,45 m (o boneco sobe sem pular)
+  let ant = null;
+  for (let u = ESCADA.u0 - 1; u <= ESCADA.u1 + 0.5; u += 0.1) { const h = alturaEscada(u); if (ant !== null) assert.ok(h - ant < 0.45, 'degrau ' + u); ant = h; }
+  const [x0, z0] = cavXZ(ESCADA.u0 - 0.6, 0);
+  assert.ok(Math.abs(terrainHeight(x0, z0) - alturaEscada(ESCADA.u0 + 0.1)) < 0.75, 'o primeiro degrau sai da trilha');
+  const [xe, ze] = cavXZ(-20, 0); assert.ok(chaoEscada(xe, ze) > terrainHeight(xe, ze) - 0.05, 'a escada fica por cima do morro');
+  for (const P of CAV_PORTAS) { const [x, z] = cavXZ(P.uf, P.vf); assert.ok(naCaverna(x, CAV.FY + 1, z), 'frente da porta dentro do salão ' + P.nivel); }
+  const [xm, zm] = cavXZ(21, 0); assert.ok(terrainHeight(xm, zm) > CAV.FY + 20, 'o morro cobre o salão');
+});
+
+test('guardiões: porta sozinho, batalha na arena, golpes, morte volta para a base', () => {
+  const r = mkRoom(); r.join(np('a'), 'N', T0); const A = r.players.get('N');
+  A.pos = [0, 1.6, 0];
+  assert.equal(r.action('N', { tipo: 'guardiao_porta', nivel: 'facil' }, T0).res.ok, false, 'longe da porta');
+  naPorta(A, 'facil');
+  const res = r.action('N', { tipo: 'guardiao_porta', nivel: 'facil' }, T0);
+  assert.equal(res.res.ok, true, res.res.msg);
+  const ini = res.events.find((e) => e.t === 'guardiao_inicio'); assert.ok(ini, 'sozinho começa na hora');
+  assert.equal(ini.hpMax, GUARDIOES.facil.hp);
+  const c = arenaCentro(ini.arena); assert.ok(Math.hypot(A.pos[0] - c[0], A.pos[2] - c[2]) < ARENA.r && A.pos[1] > ARENA.y - 1, 'foi para a arena');
+  assert.equal(A.batalha, ini.id);
+  assert.equal(r.action('N', { tipo: 'guardiao_porta', nivel: 'medio' }, T0 + 10).res.ok, false, 'não abre outra batalha');
+  // o guardião ataca: ficar parado no meio da arena acaba em morte
+  const ev = tickAte(r, T0, T0 + 120000);
+  assert.ok(ev.some((e) => e.t === 'guardiao_ataque'), 'ataca');
+  assert.ok(ev.some((e) => e.t === 'guardiao_golpe' && e.slot === 'N'), 'acerta quem fica parado');
+  assert.ok(ev.some((e) => e.t === 'guardiao_morreu' && e.slot === 'N'), 'morre');
+  assert.ok(ev.some((e) => e.t === 'guardiao_fim' && !e.venceu), 'batalha termina');
+  assert.equal(A.batalha, null);
+  assert.ok(Math.hypot(A.pos[0], A.pos[2]) < 140 && A.pos[1] < 10, 'voltou para a base');
+  assert.equal(r.guardioes.lista.size, 0, 'arena livre');
+});
+
+test('guardiões: convite com 15 s, quem aceita vai junto, prêmio dividido e peça da estátua', () => {
+  const r = mkRoom(); for (const [id, s] of [['a', 'N'], ['b', 'L'], ['c', 'SE'], ['d', 'SO']]) r.join(np(id), s, T0);
+  const [A, B, C, D] = ['N', 'L', 'SE', 'SO'].map((s) => r.players.get(s));
+  naPorta(A, 'medio');
+  const r1 = r.action('N', { tipo: 'guardiao_porta', nivel: 'medio', convidar: ['L', 'SE', 'SO'] }, T0);
+  const conv = r1.events.find((e) => e.t === 'guardiao_convite'); assert.deepEqual(conv.para.sort(), ['L', 'SE', 'SO']);
+  assert.ok(!r1.events.some((e) => e.t === 'guardiao_inicio'), 'espera as respostas');
+  assert.equal(r.action('L', { tipo: 'guardiao_resposta', id: conv.id, sim: true }, T0 + 1000).res.ok, true);
+  assert.equal(r.action('SE', { tipo: 'guardiao_resposta', id: conv.id, sim: false }, T0 + 1500).res.ok, true);
+  // SO não responde: depois de 15 s começa com quem aceitou
+  let ev = tickAte(r, T0 + 2000, T0 + 14000);
+  assert.ok(!ev.some((e) => e.t === 'guardiao_inicio'), 'ainda esperando');
+  ev = tickAte(r, T0 + 14050, T0 + 15500);
+  const ini = ev.find((e) => e.t === 'guardiao_inicio'); assert.ok(ini, 'começou depois de 15 s');
+  assert.deepEqual(ini.part.sort(), ['L', 'N']); assert.equal(ini.hpMax, Math.round(GUARDIOES.medio.hp * 1.55));
+  assert.equal(C.batalha || null, null); assert.equal(D.batalha || null, null);
+  assert.equal(r.action('SO', { tipo: 'guardiao_resposta', id: conv.id, sim: true }, T0 + 16000).res.ok, false, 'convite vencido');
+  // C convida B (que já está lutando): B não pode aceitar
+  naPorta(C, 'facil');
+  const r2 = r.action('SE', { tipo: 'guardiao_porta', nivel: 'facil', convidar: 'todos' }, T0 + 16000);
+  const conv2 = r2.events.find((e) => e.t === 'guardiao_convite');
+  assert.ok(!conv2.para.includes('L') && !conv2.para.includes('N'), 'quem está lutando nem recebe o convite');
+  assert.equal(r.action('L', { tipo: 'guardiao_resposta', id: conv2.id, sim: true }, T0 + 16100).res.ok, false);
+  r.action('SO', { tipo: 'guardiao_resposta', id: conv2.id, sim: false }, T0 + 16200);
+  const Bt = r.guardioes.lista.get(ini.id);
+  assert.notEqual([...r.guardioes.lista.values()].find((x) => x.id !== Bt.id)?.arena, Bt.arena, 'outra arena');
+  // os dois atiram no guardião até ele cair (ponto fraco leva o dobro)
+  const d0 = [A.profile.dinheiro, B.profile.dinheiro];
+  A.profile.armas.sniper = true; A.profile.municao.sniper = 40;
+  for (const P of [A, B]) { const c = arenaCentro(Bt.arena); P.pos = [c[0], ARENA.y, c[2] - 18]; }
+  let tiros = 0, t = T0 + 17000;
+  while (r.guardioes.lista.get(ini.id)?.fase !== 'vitoria' && tiros < 400) {
+    const b = Bt.boss, c = arenaCentro(Bt.arena);
+    const alvo = [c[0] + b.x + Math.sin(b.yaw) * 1.05, ARENA.y + 3.75, c[2] + b.z + Math.cos(b.yaw) * 1.05];
+    const boca = [A.pos[0], A.pos[1] + 1.45, A.pos[2]];
+    A.profile.municao.sniper = 40; A.cdArma = {}; A.stunUntil = 0;
+    r.action('N', { tipo: 'atirar', arma: 'sniper', dir: [alvo[0] - boca[0], alvo[1] - boca[1], alvo[2] - boca[2]] }, t);
+    tiros++; t += 300;
+    for (const s of Bt.part.values()) { s.hp = VIDA_JOGADOR; s.vivo = true; } // ninguém morre neste teste
+    A.batalha = B.batalha = Bt.id; r.tick(t, 0.05);
+  }
+  assert.equal(Bt.fase, 'vitoria', 'o guardião cai com as armas do jogo (' + tiros + ' tiros)');
+  ev = tickAte(r, t, t + 5000);
+  const vit = ev.find((e) => e.t === 'guardiao_vitoria'); assert.ok(vit);
+  assert.equal(vit.parte, Math.floor(GUARDIOES.medio.premio / 2), 'prêmio dividido entre os 2');
+  assert.equal(A.profile.dinheiro - d0[0], 750); assert.equal(B.profile.dinheiro - d0[1], 750);
+  assert.deepEqual(A.profile.estatua.colocadas, ['mao_e'], 'primeira vitória no médio: mão esquerda');
+  assert.ok(ev.some((e) => e.t === 'estatua' && e.slot === 'N'));
+  const [u] = cavUV(A.pos[0], A.pos[2]); assert.ok(u < -12 && A.pos[1] < CAV.FY + 1, 'saiu na escada da caverna');
+  assert.equal(A.batalha, null);
+});
+
+test('guardiões: a ordem das peças (fácil 4, médio 4, difícil 2) e depois só o dinheiro', () => {
+  assert.deepEqual(GUARDIOES.facil.pecas.flat(), ['tenis_e', 'tenis_d', 'perna_e', 'perna_d']);
+  assert.deepEqual(GUARDIOES.medio.pecas.flat(), ['mao_e', 'mao_d', 'braco_e', 'braco_d']);
+  assert.deepEqual(GUARDIOES.dificil.pecas.flat(), ['tronco_baixo', 'tronco_cima', 'cabeca']);
+  assert.deepEqual([GUARDIOES.facil.premio, GUARDIOES.medio.premio, GUARDIOES.dificil.premio], [700, 1500, 2500]);
 });

@@ -3,6 +3,7 @@
 // O cliente nunca altera dinheiro, inventário ou estado de outro jogador diretamente: envia ações,
 // e estas funções validam (distância, saldo, capacidade, cooldown) e devolvem eventos.
 
+import { raioGuardiao, pontoNoGuardiao, danoGuardiao, solidoArena, esferasGuardiao } from './bosses.js';
 import {
   SUCATA, RESTAURO, ESPECIES, SUB_UP, VARA, PESADO, AQUARIOS, TANQUES, CAIXA_TERMICA, ESTACAO, DEPOSITO,
   EXTRAS, CONTRATOS, TROLL, PERFIL_VERSAO, massaPeixe, valorPeixe, ENERGIA, MOCHILA,
@@ -325,13 +326,7 @@ export function createWorld(seed = 1) {
     const pos = landTrashSpot(rnd); if (!pos) continue;
     addItem(w, LIXO.tipos[Math.floor(rnd() * LIXO.tipos.length)], pos, rnd);
   }
-  // peças da estátua: cada jogador tem a sua cópia (o item não some do mundo para os outros)
-  const spots = statueSpots(rnd);
-  const pecas = ESTATUA_PECAS.filter((x) => x.id !== 'cabeca').map((x) => x.id);
-  for (let i = pecas.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pecas[i], pecas[j]] = [pecas[j], pecas[i]]; }
-  pecas.forEach((id, i) => { const it = addItem(w, 'estatua_' + id, spots[i % spots.length], rnd, 'estatua_' + id); it.pessoal = true; });
-  // a cabeça fica no final de tudo: em cima do altar da Câmara do Mistério
-  const cab = addItem(w, 'estatua_cabeca', [SHAFT_C.x, -4293.6, SHAFT_C.z], rnd, 'estatua_cabeca'); cab.pessoal = true;
+  // as peças da estátua não ficam mais no fundo do lago: são conquistadas vencendo os guardiões da caverna
   return w;
 }
 // lugar livre na margem (fora da água, longe das plataformas das estações)
@@ -1041,11 +1036,20 @@ const ACOES = {
     let melhor = null, tMax = A.alcance;
     for (let s = 1; s < A.alcance; s += 1) {
       const x = boca[0] + dir[0] * s, y = boca[1] + dir[1] * s, z = boca[2] + dir[2] * s;
-      if (y < terrainHeight(x, z) - 0.05 && y < 0.3 + Math.max(0, terrainHeight(x, z))) { tMax = s; break; }
+      if ((y < terrainHeight(x, z) - 0.05 && y < 0.3 + Math.max(0, terrainHeight(x, z))) || (player.batalha && solidoArena(x, y, z))) { tMax = s; break; }
     }
     const fim = [boca[0] + dir[0] * tMax, boca[1] + dir[1] * tMax, boca[2] + dir[2] * tMax];
+    // guardião da caverna (só para quem está na batalha dele): o ponto fraco leva o dobro
+    const rg = world.guardioes && player.batalha ? raioGuardiao(world.guardioes, player.slot, players, boca, dir, tMax) : null;
+    if (rg) {
+      const ponto = [boca[0] + dir[0] * rg.t, boca[1] + dir[1] * rg.t, boca[2] + dir[2] * rg.t];
+      const evs = danoGuardiao(world.guardioes, player.slot, players, A.danoKraken || 0, rg.fraco, now);
+      evs.unshift({ t: 'tiro', de: player.slot, arma: k, a: boca, b: ponto, acertou: 'guardiao', fraco: rg.fraco });
+      return okR('', evs, { municao: p.municao[k] });
+    }
     for (const [slot, o] of players || []) {
       if (slot === player.slot || (o.modo !== 'terra' && o.modo !== 'nadando')) continue;
+      if (player.batalha || o.batalha) continue; // na arena ninguém derruba o colega
       const pe = o.pos, ca = [o.pos[0], o.pos[1] + 1.75, o.pos[2]];
       const d = segSegDist(boca, fim, pe, ca);
       if (d.dist < 0.5 && (!melhor || d.s < melhor.s)) melhor = { slot, s: d.s };
@@ -1093,7 +1097,7 @@ const ACOES = {
         const pc = guardadas[0]; const falta = pc.requer.filter((r) => !p.estatua.colocadas.includes(r)).map((r) => ESTATUA_PECAS.find((x) => x.id === r).nome);
         return fail(`${pc.nome} ainda não encaixa: falta colocar ${falta.join(', ')}. Guarde no depósito até achar.`);
       }
-      return fail('Você não tem peças da estátua (procure no fundo do lago com o submarino)');
+      return fail('As peças da estátua são conquistadas batalhando com os guardiões da caverna');
     }
     const completa = estatuaCompleta(p);
     p.xp += 40 * colocadas.length;
@@ -1178,10 +1182,13 @@ export function stepProjectiles(world, players, dt, now) {
       pr.vel[1] -= 1.2 * dt; // foguete quase reto
       pr.pos[0] += pr.vel[0] * dt; pr.pos[1] += pr.vel[1] * dt; pr.pos[2] += pr.vel[2] * dt;
       let bateu = null;
+      const G = world.guardioes, dono = players.get(pr.dono), naArena = !!dono?.batalha;
       for (const [slot, o] of players) {
-        if (slot === pr.dono || (o.modo !== 'terra' && o.modo !== 'nadando')) continue;
+        if (slot === pr.dono || (o.modo !== 'terra' && o.modo !== 'nadando') || naArena || o.batalha) continue;
         if (segSegDist(prev, pr.pos, o.pos, [o.pos[0], o.pos[1] + 1.75, o.pos[2]]).dist < 0.7) { bateu = 'jogador'; break; }
       }
+      if (!bateu && naArena && G && pontoNoGuardiao(G, pr.dono, players, pr.pos, 0.45)) bateu = 'guardiao';
+      if (!bateu && naArena && solidoArena(pr.pos[0], pr.pos[1], pr.pos[2])) bateu = 'chao';
       const kc = centroKraken(world.kraken, now), tc = centroTubarao(world, now);
       if (!bateu && kc && d3(pr.pos, kc) < KRAKEN.raio + 0.8) bateu = 'kraken';
       if (!bateu && tc && d3(pr.pos, tc) < TUBARAO.raio + 0.8) bateu = 'tubarao';
@@ -1194,8 +1201,14 @@ export function stepProjectiles(world, players, dt, now) {
       if (tc && d3(pr.pos, tc) < TUBARAO.raio + (ARMAS[pr.arma] || ARMAS.bazuca).raio) ev.push(...danoTubarao(world, (ARMAS[pr.arma] || ARMAS.bazuca).danoKraken || 0, pr.dono, now));
       // explosão: derruba e arremessa quem estiver perto (mais forte no centro)
       const A = ARMAS[pr.arma] || ARMAS.bazuca;
+      if (naArena && G) {
+        // guardião: dano da explosão se alguma parte do corpo estiver no raio (o ponto fraco perto dobra)
+        const Bt = G.lista.get(dono.batalha);
+        if (Bt) { let perto = false, fraco = false; for (const E of esferasGuardiao(Bt)) { const d = d3(pr.pos, E.c) - E.r; if (d < A.raio * 0.55) perto = true; if (E.fraco && d < 1.2) fraco = true; } if (perto) ev.push(...danoGuardiao(G, pr.dono, players, A.danoKraken || 0, fraco, now)); }
+      }
       for (const [slot, o] of players) {
         if (o.modo !== 'terra' && o.modo !== 'nadando') continue;
+        if (o.batalha) continue; // na arena a explosão não derruba ninguém do grupo
         const c = [o.pos[0], o.pos[1] + 0.9, o.pos[2]];
         const d = d3(c, pr.pos);
         if (d > A.raio) continue;

@@ -329,3 +329,40 @@ button.perigo { background: #c0392b; border-color: #e74c3c; color: #fff; }
 h1.logoJogo { line-height: 0; text-shadow: none; margin: 2px 0 6px; }
 h1.logoJogo img { width: min(560px, 100%); height: auto; filter: drop-shadow(0 6px 14px rgba(0,0,0,.45)); }
 .celular h1.logoJogo img { width: min(340px, 70vw); }
+
+/* ===== caverna dos guardiões: batalha, convite e porta-cofre ===== */
+#bossHud { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); min-width: 400px; background: rgba(28,18,8,.88); border: 1px solid rgba(255,170,60,.6); border-radius: 12px; padding: 8px 14px; text-align: center; z-index: 3; }
+#bossHud .tit { font-weight: 800; letter-spacing: .04em; } #bossHud .tit span { color: #ffd36b; margin-left: 8px; }
+#bossHud .barra { height: 12px; background: rgba(255,255,255,.12); border-radius: 6px; overflow: hidden; margin: 6px 0 4px; }
+#bossHud .barra i { display: block; height: 100%; background: linear-gradient(90deg, #ff3a1a, #ffb03a); transition: width .15s; }
+#bossHud small { opacity: .85; }
+#gVida { position: absolute; bottom: 92px; left: 50%; transform: translateX(-50%); width: 260px; text-align: center; z-index: 3; }
+#gVida .rot { font-weight: 800; text-shadow: 0 2px 4px rgba(0,0,0,.7); }
+#gVida .barra { height: 10px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.25); border-radius: 6px; overflow: hidden; margin-top: 3px; }
+#gVida .barra i { display: block; height: 100%; background: linear-gradient(90deg, #2fd35a, #9cf06a); transition: width .2s; }
+#gVida.pouca .barra i { background: linear-gradient(90deg, #ff2a1a, #ff7a3a); animation: cavPisca .3s infinite alternate; }
+#gAviso { position: absolute; top: 30%; left: 50%; transform: translateX(-50%); font-size: 1.3rem; font-weight: 900; color: #fff; background: rgba(160,20,10,.72); padding: 8px 18px; border-radius: 10px; text-shadow: 0 2px 4px rgba(0,0,0,.6); animation: cavPisca .35s infinite alternate; white-space: nowrap; z-index: 3; pointer-events: none; }
+#gAviso.fraco { background: rgba(200,110,10,.8); }
+#gBanner { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); font-size: 2.1rem; font-weight: 900; letter-spacing: .04em; color: #ffe08a; text-shadow: 0 0 18px rgba(255,140,30,.8), 0 3px 0 #5a3108; white-space: nowrap; z-index: 3; pointer-events: none; animation: gEntra .5s ease-out; }
+@keyframes gEntra { from { transform: translateX(-50%) scale(1.4); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@keyframes cavPisca { from { opacity: 1; } to { opacity: .75; } }
+#gConvite { position: absolute; top: 120px; right: 16px; width: 330px; background: rgba(20,14,10,.94); border: 2px solid #ffb03a; border-radius: 12px; padding: 10px 12px; z-index: 6; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+#gConvite .t { font-size: .95rem; margin-bottom: 8px; }
+#gConvite .b { display: flex; gap: 8px; align-items: center; }
+#gConvite .seg { margin-left: auto; font-weight: 900; color: #ffd36b; font-size: 1.2rem; }
+body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 4; box-shadow: inset 0 0 120px 10px rgba(200,0,0,var(--dor, 0)); }
+.portaInfo { border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; background: rgba(255,255,255,.04); border-left: 4px solid #888; }
+.portaInfo h3 { margin: 4px 0; }
+.portaInfo.nivel-facil { border-color: #3fe06a; } .portaInfo.nivel-medio { border-color: #ffa12a; } .portaInfo.nivel-dificil { border-color: #ff3b2b; }
+.nivelTag { display: inline-block; font-weight: 900; letter-spacing: .1em; font-size: .8rem; padding: 2px 8px; border-radius: 6px; background: rgba(0,0,0,.4); }
+.nivel-facil .nivelTag { color: #3fe06a; } .nivel-medio .nivelTag { color: #ffa12a; } .nivel-dificil .nivelTag { color: #ff3b2b; }
+label.conv { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.celular #bossHud { min-width: 0; width: 58vw; top: 40px; font-size: .72rem; padding: 4px 10px; }
+.celular #gVida { bottom: auto; top: 98px; width: 40vw; font-size: .8rem; }
+.celular #gAviso { font-size: .85rem; top: 24%; white-space: normal; max-width: 60vw; text-align: center; }
+.celular #gBanner { font-size: 1.3rem; }
+.celular #gConvite { top: 54px; right: 8px; width: 46vw; font-size: .8rem; }
+/* menu rola em telas baixas; o logo encolhe com a altura da tela */
+#menu { overflow-y: auto; place-items: start center; padding: 2vh 0; }
+.menu-box { margin: auto; }
+h1.logoJogo img { max-height: 24vh; width: auto; max-width: min(560px, 100%); }

@@ -346,6 +346,14 @@ async function handle(ws, m) {
     }
     case 'ping': return send(ws, { t: 'pong', ts: m.ts });
     // só nos testes automatizados (ABISMO_TESTE=1): define o dinheiro do jogador
+    // só nos testes automatizados: teletransporte livre, armas e vida do guardião
+    case 'teste_guardiao': if (process.env.ABISMO_TESTE === '1' && ws.profile && ws.entry) {
+      const pl = ws.entry.room.players.get(ws.slot);
+      if (m.tele && pl) pl.teleLivreAte = Date.now() + 4000;
+      if (m.armas) { ws.profile.armas.sniper = true; ws.profile.municao.sniper = 40; ws.profile.armas.bazuca = true; ws.profile.municao.bazuca = 12; send(ws, { t: 'perfil', perfil: ws.profile }); }
+      const B = pl?.batalha && ws.entry.room.guardioes.lista.get(pl.batalha);
+      if (B && Number.isFinite(m.hp)) B.hp = m.hp;
+    } return;
     case 'teste_dinheiro': if (process.env.ABISMO_TESTE === '1' && ws.profile && Number.isFinite(m.v)) { ws.profile.dinheiro = m.v; send(ws, { t: 'perfil', perfil: ws.profile }); } return;
     case 'voz': {
       // chat de voz: o servidor só repassa a sinalização WebRTC (oferta/resposta/ICE) dentro da mesma sala

@@ -310,6 +310,7 @@ export class Renderer {
       gl.uniform3fv(pr.loc(`uSpotPos[${i}]`), sp[i].pos); gl.uniform3fv(pr.loc(`uSpotDir[${i}]`), sp[i].dir);
       gl.uniform3fv(pr.loc(`uSpotCol[${i}]`), sp[i].col); gl.uniform2f(pr.loc(`uSpotPar[${i}]`), sp[i].cos, sp[i].range);
     }
+    { const cv = env.cav; gl.uniform1f(pr.loc('uCavOn'), cv ? 1 : 0); if (cv) { gl.uniform2fv(pr.loc('uCavO'), cv.o); gl.uniform2fv(pr.loc('uCavD'), cv.d); gl.uniform1f(pr.loc('uCavFY'), cv.fy); } }
     const pt = env.points || [];
     gl.uniform1i(pr.loc('uNPt'), Math.min(10, pt.length));
     for (let i = 0; i < Math.min(10, pt.length); i++) {

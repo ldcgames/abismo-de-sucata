@@ -126,6 +126,93 @@ export function funilAltura(dS) {
   if (dS >= FUNIL.rBoca) { const u = Math.min(1, (dS - FUNIL.rBoca) / (FUNIL.rFora - FUNIL.rBoca)); return FUNIL.yBoca + (FUNIL.yFora - FUNIL.yBoca) * (1 - Math.pow(1 - u, 1.5)); }
   return FUNIL.yBoca - (FUNIL.rBoca - dS) * 8; // continua caindo por dentro da boca (sem fresta com a parede da fenda)
 }
+// ------------------------------------------------------------------ CAVERNA DOS GUARDIÕES
+// No morro do lado oposto ao da estátua (entre as estações Sudoeste e Oeste). Uma escada de pedra sobe da
+// trilha até a boca; lá dentro, um túnel curto e o salão com as 3 portas-cofre (FÁCIL, MÉDIO, DIFÍCIL).
+// Coordenadas locais: u = para dentro do morro (0 ≈ fim do túnel), v = para o lado, y = altura do mundo.
+export const CAV = { ang: Math.PI * 0.9, R0: 168, FY: 9.0 };
+CAV.d = [Math.cos(CAV.ang), Math.sin(CAV.ang)];
+CAV.s = [-CAV.d[1], CAV.d[0]];
+export function cavUV(x, z) { return [x * CAV.d[0] + z * CAV.d[1] - CAV.R0, x * CAV.s[0] + z * CAV.s[1]]; }
+export function cavXZ(u, v) { const r = CAV.R0 + u; return [CAV.d[0] * r + CAV.s[0] * v, CAV.d[1] * r + CAV.s[1] * v]; }
+export function cavYaw(yawLocal) { return yawLocal + Math.atan2(CAV.d[0], CAV.d[1]); } // ângulo local (0 = +u) → yaw do mundo (frente = (sin, cos))
+function sdBox2(px, pz, hx, hz) { const dx = Math.abs(px) - hx, dz = Math.abs(pz) - hz; return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0); }
+// salas: [sdf(u,v), altura máxima do teto, "raio" do domo (de onde a parede começa a subir até o topo)]
+export const CAV_SALAO = { u: 21, r: 15.5 };
+export const CAV_SALAS = [
+  { nome: 'boca', sdf: (u, v) => sdBox2(u + 4.5, v, 8.2, 3.6), tsdf: (u, v) => Math.abs(v) - 3.6, topo: 5.6, rd: 3.6 }, // túnel em arco: u -12.7..3.7
+  { nome: 'salao', sdf: (u, v) => Math.hypot(u - CAV_SALAO.u, v) - CAV_SALAO.r, topo: 12.5, rd: 6 },
+];
+export const CAV_BOCA_U = -12.4; // onde fica o paredão com o arco de entrada
+export function cavSDF(u, v) { let d = 1e9; for (const S of CAV_SALAS) d = Math.min(d, S.sdf(u, v)); return d; }
+// altura do teto acima do chão (0 na parede: a parede é a curva do domo descendo até o chão)
+export function cavTeto(u, v) {
+  let t = 0;
+  for (const S of CAV_SALAS) {
+    const d = S.sdf(u, v); if (d >= 0) continue;
+    const k = Math.min(1, -(S.tsdf ? S.tsdf(u, v) : d) / S.rd);
+    t = Math.max(t, S.topo * Math.sqrt(1 - (1 - k) * (1 - k)));
+  }
+  return t;
+}
+export function cavPerto(x, z) { const [u, v] = cavUV(x, z); return u > -32 && u < 40 && Math.abs(v) < 22; }
+// escada de pedra: da trilha (u -27) até a boca (u -13), 16 degraus de ~0,39 m
+export const ESCADA = { u0: -27.2, u1: -13.2, n: 16, base: 2.75, meia: 2.6 };
+export function alturaEscada(u) {
+  const E = ESCADA; if (u >= E.u1) return CAV.FY;
+  const i = Math.floor((u - E.u0) / ((E.u1 - E.u0) / E.n));
+  return E.base + Math.max(0, Math.min(E.n, i + 1)) * ((CAV.FY - E.base) / E.n);
+}
+// chão de quem está na escada (null fora dela)
+export function chaoEscada(x, z) {
+  const [u, v] = cavUV(x, z);
+  if (u < ESCADA.u0 - 0.05 || u > CAV_BOCA_U + 0.4 || Math.abs(v) > ESCADA.meia) return null;
+  return alturaEscada(u);
+}
+// o morro ganha um corte para a escada e cobre o teto da caverna (ninguém vê o salão por cima)
+function cavTerreno(x, z, h) {
+  const [u, v] = cavUV(x, z);
+  if (u < -36 || u > 45 || Math.abs(v) > 30) return h;
+  // 1) o morro engrossa por cima da caverna (sobe suave até a boca: ninguém vê o salão por cima)
+  const d = cavSDF(u, v);
+  if (d < 18) { const cob = CAV.FY + 9.5 + Math.max(0, -d) * 0.35 - Math.max(0, d) * 0.4; const w = (1 - smooth(0, 18, d)) * smooth(-17.5, -12.5, u); if (cob > h) h = h + (cob - h) * w; }
+  // 2) corte da escada (os degraus ficam num entalhe do morro; a boca tem um patamar)
+  if (u < CAV_BOCA_U + 0.6) {
+    const wu = smooth(-33, -27.5, u), wv = 1 - smooth(ESCADA.meia + 0.5, ESCADA.meia + 3.4, Math.abs(v));
+    if (wu * wv > 0) {
+      const rampa = ESCADA.base + (CAV.FY - ESCADA.base) * clamp((u - ESCADA.u0) / (ESCADA.u1 - ESCADA.u0), 0, 1) - 0.35;
+      h = h + (Math.min(Math.max(rampa, ESCADA.base - 0.4), h) - h) * wu * wv;
+      if (u > ESCADA.u1 - 0.3 && Math.abs(v) < ESCADA.meia + 0.6) h = Math.min(h, CAV.FY - 0.05);
+    }
+  }
+  return h;
+}
+// zona da caverna (dentro do túnel/salão, abaixo do teto)
+export function naCaverna(x, y, z) { const [u, v] = cavUV(x, z); return u > CAV_BOCA_U - 0.3 && cavSDF(u, v) < 0.6 && y < CAV.FY + 14; }
+// portas-cofre no fundo do salão: FÁCIL à esquerda, MÉDIO no meio, DIFÍCIL à direita (ângulo a partir do centro do salão)
+export const CAV_PORTAS = [
+  { nivel: 'facil', ang: -0.95 },
+  { nivel: 'medio', ang: 0 },
+  { nivel: 'dificil', ang: 0.95 },
+].map((P) => {
+  const R = CAV_SALAO.r - 1.5, u = CAV_SALAO.u + Math.cos(P.ang) * R, v = Math.sin(P.ang) * R; // a porta fica num bloco de rocha na parede
+  const uf = CAV_SALAO.u + Math.cos(P.ang) * (R - 3.2), vf = Math.sin(P.ang) * (R - 3.2); // onde o jogador fica de frente
+  return { ...P, u, v, uf, vf, yaw: cavYaw(P.ang) };
+});
+// saída da caverna depois de vencer: no patamar da escada, de frente para o lago
+export const CAV_SAIDA = { u: -16.5, v: 0 };
+
+// ------------------------------------------------------------------ ARENAS DOS GUARDIÕES (instâncias)
+// Cada batalha acontece numa cópia da arena, bem longe do mapa (ninguém de fora vê nem entra).
+export const ARENA = { y: 1000, r: 24, rParede: 26.5, teto: 17, x0: 6000, z0: 6000, passo: 420 };
+export function arenaCentro(k) { return [ARENA.x0 + k * ARENA.passo, ARENA.y, ARENA.z0]; }
+// qual arena (0..9) contém o ponto (ou -1)
+export function arenaEm(x, y, z) {
+  if (y < ARENA.y - 40 || z < ARENA.z0 - 60 || z > ARENA.z0 + 60 || x < ARENA.x0 - 60) return -1;
+  const k = Math.round((x - ARENA.x0) / ARENA.passo); if (k < 0 || k > 9) return -1;
+  const c = arenaCentro(k); return Math.hypot(x - c[0], z - c[2]) < 60 ? k : -1;
+}
+
 function smin(a, b, k) { const h = clamp(0.5 + (0.5 * (b - a)) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h); }
 export function terrainHeight(x, z) {
   const r = Math.hypot(x, z);
@@ -154,6 +241,7 @@ export function terrainHeight(x, z) {
     h += smooth(LAKE_R + 110, LAKE_R + 240, r) * (80 + 70 * rid + 25 * n);
     h += smooth(LAKE_R + 220, LAKE_R + 460, r) * (120 + 140 * rid);
   }
+  h = cavTerreno(x, z, h);
   // achatamento das estações (e um pouco do caminho)
   const fw = stationFlatten(x, z);
   if (fw > 0) h = h * (1 - fw) + 1.45 * fw;

@@ -1,4 +1,5 @@
 // DEEP LOOT — cliente do jogo.
+import { GuardioesJogo } from './game/guardioes.js';
 import { Renderer, Node } from './engine/renderer.js';
 import { m4, v3, clamp, damp, dampAngle, lerp, smoothstep, angDiff } from './engine/math.js';
 import { Geo, sphere, tube, cylinder, torus } from './engine/geometry.js';
@@ -23,7 +24,7 @@ import { SoloNet, OnlineNet, servidorDisponivel, serverUrl, carregarSolo, listar
 import { CELULAR, iniciarCelular, telaCheia } from './ui/celular.js';
 import { Pausa, lerConfig, salvarConfig, presetGrafico, limparUrlSala } from './ui/pausa.js';
 import { subStats, varaStats, estaNaEstacao, cargaUso, multDinheiro } from '../shared/rules.js';
-import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, chaoEstatua, colidirPedras } from '../shared/world.js';
+import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, chaoEstatua, colidirPedras, CAV, cavXZ, ARENA } from '../shared/world.js';
 import { ESPECIES, SUCATA, CORES_JOGADOR, TROLL, ENERGIA, ARMAS, ARMAS_ORDEM, ESTATUA_PECAS, LIXO, MOCHILA, PEIXARIA, massaPeixe, capPeixes, capSaco, multNado } from '../shared/data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -171,6 +172,7 @@ class Game {
     this.ui = new UI(this);
     this.itemsRoot = new Node('itens'); this.scene.add(this.itemsRoot);
     this.fxRoot = new Node('efeitos'); this.scene.add(this.fxRoot);
+    this.initGuardioes();
     this.setLoading(this.net.mode === 'solo' ? 'Carregando seu progresso…' : 'Conectando ao servidor…'); await frame();
     const r = await this.net.connect();
     this.slot = r.slot; this.perfil = r.perfil; this.salaNome = r.nome || null;
@@ -414,6 +416,7 @@ class Game {
     this.tempoBase = s.tempo; this.tempoRecebido = performance.now();
     if (this.kr) this.snapNovidades(s);
     if (this.veic) this.snapVeiculos(s);
+    if (this.gCav) this.snapGuardioes(s);
     const agora = performance.now();
     const vistos = new Set();
     for (const [slot, pl] of Object.entries(s.players)) {
@@ -468,6 +471,7 @@ class Game {
     for (const e of evs) {
       if (this.kr && this.eventoNovidades(e)) continue;
       if (this.veic && this.eventoVeiculos(e)) continue;
+      if (this.gCav && this.eventoGuardioes(e)) continue;
       switch (e.t) {
         case 'item_removido': {
           const n = this.items.get(e.id);
@@ -646,6 +650,7 @@ class Game {
     // remotos
     this.updateRemotes(dt);
     this.updateNovidades(dt, livre);
+    this.updateGuardioes(dt, livre);
     // estações (visual por perfil público)
     for (const s of STATIONS) {
       const st = this.stations[s.id];
@@ -717,6 +722,8 @@ class Game {
 
   // ------------------------------------------------------------ andar / nadar
   groundAt(x, z) {
+    // caverna dos guardiões (escada, túnel, salão) e arenas
+    if (this.gCav) { const hc = this.chaoGuardioes(x, z); if (hc !== null) return hc; }
     let h = terrainHeight(x, z);
     for (const s of Object.values(this.stations)) {
       if (!s.ativa) continue;
@@ -765,7 +772,7 @@ class Game {
     const acc = me.grounded || nad ? 14 : 3;
     // encosta íngreme no limite do mapa: quem sobe demais escorrega sentado até lá embaixo
     const rAgora = Math.hypot(me.pos[0], me.pos[2]);
-    if (!nad && !me.escorrega && rAgora > SLIDE_R) {
+    if (!nad && !me.escorrega && rAgora > SLIDE_R && !this.zonaGuardioes(me.pos[0], me.pos[2])) {
       me.escorrega = { t: 0 }; me.emote = null;
       if (this.pesca.estado !== 'off') this.cancelarPesca();
       this.ui.aviso('A encosta é íngreme demais — você escorregou!', 'info', 2500); this.audio.noise?.(0.6, 500, 0.15, 2);
@@ -800,11 +807,12 @@ class Game {
     const subida = gNew - gOld;
     const step = Math.hypot(me.vel[0], me.vel[2]) * dt + 1e-4;
     // parede invisível de segurança (acima da encosta de escorregar, caso algo dê errado)
-    if (r < PLAY_R && (me.escorrega || me.voo || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
+    if ((r < PLAY_R || this.zonaGuardioes(nx, nz)) && (me.escorrega || me.voo || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
     else { me.vel[0] *= 0.2; me.vel[2] *= 0.2; }
     this.collideStations(me.pos);
     colidirPedras(me.pos); // pedras do lago e da margem
     this.colidirComVeiculos(me.pos);
+    this.colidirGuardioes(me.pos);
     const g = this.groundAt(me.pos[0], me.pos[2]);
     if (nad) {
       me.pos[1] = damp(me.pos[1], -0.55 + Math.sin(this.t * 2) * 0.05, 5, dt);
@@ -861,7 +869,7 @@ class Game {
     let dist = me.camDist * (1 - 0.5 * (this.ombro || 0));
     for (let d = 0.5; d <= dist; d += 0.25) {
       const x = alvo[0] + dir[0] * d, y = alvo[1] + dir[1] * d, z = alvo[2] + dir[2] * d;
-      if (y < this.groundAt(x, z) + 0.35) { dist = Math.max(0.7, d - 0.3); break; }
+      if (y < this.groundAt(x, z) + 0.35 || this.gTetoBate(x, y, z)) { dist = Math.max(0.7, d - 0.3); break; }
     }
     // aproxima rápido (para não atravessar) e afasta devagar (para não "pular")
     if (this.camDistAtual === undefined) this.camDistAtual = dist;
@@ -896,6 +904,7 @@ class Game {
       for (const q of pts) { const d = Math.hypot(q.pos[0] - me.pos[0], q.pos[2] - me.pos[2]); if (d < q.r && d < bd) { bd = d; best = q; } }
       if (best?.id === 'berco' && this.crane.estado !== 'berco') best = null;
       var tVeic = !best ? this.promptVeiculoPerto(livre) : null;
+      var tGuard = !best && !tVeic ? this.promptGuardioes(livre) : null;
       // estações dos amigos: só olhar (aquário) — ações são sempre na própria estação
       this.pertoPeixaria = best?.id === 'peixaria';
       if (best?.id === 'peixaria') {
@@ -926,7 +935,7 @@ class Game {
         if (livre && I.hit('KeyE')) this.interagir(best.id);
       } else if (!p.mao && Math.hypot(me.pos[0] - ESTATUA.x, me.pos[2] - ESTATUA.z) < 11) {
         const n = p.estatua.colocadas.length;
-        txt = n >= ESTATUA_PECAS.length ? `🏆 Estátua completa · multiplicador ×${multDinheiro(p)}` : `<kbd>E</kbd>Colocar peças na estátua <span class="nota">(${n}/${ESTATUA_PECAS.length} · ×${multDinheiro(p)})</span>`;
+        txt = n >= ESTATUA_PECAS.length ? `🏆 Estátua completa · multiplicador ×${multDinheiro(p)}` : ([...p.carga, ...p.deposito].some((x) => x.tipo.startsWith('estatua_')) ? `<kbd>E</kbd>Colocar peças na estátua <span class="nota">(${n}/${ESTATUA_PECAS.length} · ×${multDinheiro(p)})</span>` : `🗿 Estátua ${n}/${ESTATUA_PECAS.length} · ×${multDinheiro(p)} — <b>conquiste as peças batalhando com os bosses na caverna</b>`);
         if (livre && I.hit('KeyE') && n < ESTATUA_PECAS.length) this.acao({ tipo: 'estatua_colocar' });
       } else if (!p.mao && (this.tubPerto = this.carcacaPerto())) {
         txt = `<kbd>E</kbd>Pegar o tubarão abatido <span class="nota">(vende por S$ 400 no computador da sua estação)</span>`;
@@ -996,6 +1005,7 @@ class Game {
       if (livre && me.mirandoLixo && I.mouse.clicked) { me.mirandoLixo = false; this.atirarLixo(); }
       if (this.pesca.estado !== 'off') txt = this.pesca.prompt || txt;
       if (tVeic) txt = tVeic;
+      if (tGuard) txt = tGuard;
     } else if (me.modo === 'carro') {
       txt = this.promptVeiculo();
     } else if (me.modo === 'nadando') {
@@ -1167,6 +1177,7 @@ class Game {
     for (let k = 0; k < (e.acertou ? 14 : 6); k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 4, Math.random() * 3, (Math.random() - 0.5) * 4], life: 0.35, size: 0.05, col: cor, g: 9.8, drag: 1, kind: 'faisca', add: true });
     if (!e.acertou && b[1] < 0.2 && terrainHeight(b[0], b[2]) < 0) this.particles.ripple(b[0], b[2], this.t, 0.15);
     if (e.acertou === 'kraken') { this.particles.ink(b, 18); this.kr.flash = 1; return; }
+    if (e.acertou === 'guardiao') { for (let k = 0; k < (e.fraco ? 22 : 8); k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6], life: 0.45, size: e.fraco ? 0.08 : 0.05, col: e.fraco ? [1, 0.55, 0.1, 1] : [1, 0.9, 0.6, 1], g: 9, drag: 0.4 }); if (e.de === this.slot) this.audio.blip(e.fraco ? 900 : 500, 0.06, 'square', 0.05); return; }
     if (e.acertou === 'tubarao') { this.particles.splash(b[0], b[2], this.t, 0.25); for (let k = 0; k < 8; k++) this.particles.emit({ p: b.slice(), v: [(Math.random() - 0.5) * 3, Math.random() * 2.5, (Math.random() - 0.5) * 3], life: 0.5, size: 0.07, col: [0.7, 0.12, 0.1, 0.9], g: 9.8, drag: 1, kind: 'faisca' }); return; }
     if (e.acertou) this.particles.confetti(b, 10);
   }
@@ -1703,6 +1714,7 @@ class Game {
     c.fillStyle = '#000'; c.beginPath(); c.arc(fx, fz, 56 * S, 0, 6.29); c.fill();
     c.fillStyle = '#7fb'; c.font = 'bold 13px system-ui'; c.textAlign = 'center'; c.fillText('FENDA ABISSAL', fx, fz + 4);
     c.strokeStyle = '#6a5a3c'; c.setLineDash([6, 5]); c.lineWidth = 3; c.beginPath(); c.arc(O, O, (LAKE_R + 52) * S, 0, 6.29); c.stroke(); c.setLineDash([]);
+    { const [x, z] = P(...cavXZ(-14, 0)); c.fillStyle = '#ffb03a'; c.beginPath(); c.arc(x, z, 7, 0, Math.PI * 2); c.fill(); c.fillStyle = '#1a120a'; c.font = 'bold 11px system-ui'; c.textAlign = 'center'; c.fillText('⚔', x, z + 4); c.fillStyle = '#ffd08a'; c.font = 'bold 12px system-ui'; c.fillText('CAVERNA DOS GUARDIÕES', x, z - 12); }
     for (const cav of CAVES) if (this.perfil.descobertas.includes('lugar:' + cav.id)) { const [x, z] = P(cav.b[0], cav.b[2]); c.fillStyle = '#4fe3c8'; c.fillText(cav.nome + ` (${-cav.b[1]} m)`, x, z); }
     for (const s of STATIONS) {
       const [x, z] = P(s.pad[0], s.pad[1]);
@@ -1886,12 +1898,23 @@ class Game {
     for (const l of this.fauna.lights || []) pts.push(l);
     if (-this.cam.pos[1] > 3900) pts.push({ pos: [SHAFT_C.x, -4285, SHAFT_C.z], col: [0.8, 2.2, 2.6], range: 90 });
     for (const c of CAVES) if (Math.abs(this.cam.pos[1] - c.b[1]) < 80) pts.push({ pos: [c.b[0], c.b[1], c.b[2]], col: [0.4, 1.8, 1.6], range: 16 });
+    // caverna e arena dos guardiões: as luzes delas primeiro e o escuro (sem sol lá dentro)
+    if (this.gCav) {
+      const lg = this.luzesGuardioes(this.cam.pos);
+      if (lg.length) pts.unshift(...lg);
+      env.cav = { o: cavXZ(0, 0), d: CAV.d, fy: CAV.FY };
+      const dentro = this.cavCameraDentro();
+      this.cavExpo = damp(this.cavExpo || 1, dentro ? 1.6 : 1, 1.5, this.dtQuadro || 0.016);
+      env.expo *= this.cavExpo;
+      if (dentro === 'caverna') { env.fogCol = [0.035, 0.03, 0.026]; env.fogDen = 0.006; }
+      if (dentro === 'arena') { const nv = this.gBat?.nivel; env.fogCol = nv === 'medio' ? [0.08, 0.03, 0.015] : nv === 'dificil' ? [0.035, 0.03, 0.03] : [0.04, 0.036, 0.032]; env.fogDen = 0.008; env.water = false; }
+    }
     env.points = pts.slice(0, 10);
     const focus = this.me.modo === 'terra' || this.me.modo === 'nadando' ? this.me.pos : this.sub.pos;
     env.shadowOn = this.cam.pos[1] > -2 && focus[1] > -10;
     env.shadowCenter = [focus[0], Math.max(0, focus[1]), focus[2]];
     env.shadowRadius = this.raioSombra || 45;
-    env.water = this.cam.pos[1] > -120;
+    env.water = this.cam.pos[1] > -120 && this.cam.pos[1] < ARENA.y - 100;
     // recorte grosso: debaixo d'água a névoa esconde a margem e a floresta
     const sub = this.cam.pos[1] < -4, fundo = this.cam.pos[1] < -140;
     for (const c of this.veg.root.children) c.visible = c.name === 'algas' ? !fundo : !sub;
@@ -1975,6 +1998,7 @@ class Game {
 
 Object.assign(Game.prototype, Novidades);
 Object.assign(Game.prototype, Veiculos);
+Object.assign(Game.prototype, GuardioesJogo);
 
 function frame() { return new Promise((r) => requestAnimationFrame(() => r())); }
 
