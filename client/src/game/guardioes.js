@@ -52,7 +52,7 @@ export const GuardioesJogo = {
       ic.recomputeNormals(); const g = new Geo(); g.put(ic, [0, 0, 0], [0, 0, 0], 1, [0.4, 0.36, 0.31], MAT.ROCHA);
       return this.R.createMesh(g, { rough: 0.9 });
     });
-    { const g = new Geo(); const ic = icosphere(1, 1); g.put(ic, [0, 0, 0], [0, 0, 0], 1, [1, 1, 1]); this.gLavaMesh = this.R.createMesh(g, { color: [1, 0.5, 0.08], emissive: [1, 0.45, 0.05], glow: 2.6, castShadow: false }); }
+    { const g = new Geo(); const ic = icosphere(1, 1); g.put(ic, [0, 0, 0], [0, 0, 0], 1, [1, 1, 1]); this.gLavaMesh = this.R.createMesh(g, { color: [1, 0.36, 0.05], emissive: [1, 0.3, 0.03], glow: 1.5, castShadow: false }); }
     const hud = $('hud');
     for (const [id, cls] of [['bossHud', ''], ['gVida', ''], ['gAviso', ''], ['gConvite', ''], ['gBanner', '']]) { const d = document.createElement('div'); d.id = id; d.hidden = true; if (cls) d.className = cls; hud.appendChild(d); }
   },
@@ -320,7 +320,7 @@ export const GuardioesJogo = {
     const de = this.gModelo.pontoMao('D');
     const dur = Math.max(0.25, (local(I.t) - performance.now()) / 1000);
     const lava = I.fx === 'lava';
-    const n = new Node(lava ? 'lava' : 'pedra'); n.mesh = lava ? this.gLavaMesh : this.gPedraMesh[Math.floor(Math.random() * 3)]; n.sc(lava ? 0.5 : 1.0); this.gFx.add(n);
+    const n = new Node(lava ? 'lava' : 'pedra'); n.mesh = lava ? this.gLavaMesh : this.gPedraMesh[Math.floor(Math.random() * 3)]; n.sc(lava ? 0.38 : 1.0); this.gFx.add(n);
     this.gVoando.push({ n, de, para: this.gW(I.x, I.z, 0.5), t: 0, dur, alt: lava ? 5 : 6.5, tipo: I.fx });
     this.audio.noise?.(0.4, 300, 0.25, 1);
   },
