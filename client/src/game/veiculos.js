@@ -35,7 +35,7 @@ export const Veiculos = {
       if (Math.hypot(t.x, t.z) > SLIDE_R + 6) continue;
       const k = `${Math.floor(t.x / 12)},${Math.floor(t.z / 12)}`;
       if (!this.arvGrid.has(k)) this.arvGrid.set(k, []);
-      this.arvGrid.get(k).push({ x: t.x, z: t.z, r: 0.42 * t.s });
+      this.arvGrid.get(k).push({ x: t.x, z: t.z, r: 0.42 * t.s, copa: 1.5 * t.s, topo: (t.y ?? 0) + (t.t?.H || 12) * t.s });
     }
   },
   // ---------------------------------------------------------------- rede
@@ -302,6 +302,33 @@ export const Veiculos = {
   },
   // ---------------------------------------------------------------- helicóptero
   // Espaço sobe · C (ou Shift) desce · W/S frente e ré · A/D gira. Pousa no chão (ou na água, sobre os esquis).
+  // o helicóptero contra os sólidos das bases e as árvores: { bloqueia (bateu numa parede), piso (topo onde pode pousar) }
+  heliEstruturas(C) {
+    let piso = -1e9, bloqueia = false;
+    const circ = circulosVeiculo(C.tipo), y = C.pos[1];
+    for (const s of Object.values(this.stations || {})) {
+      if (!s.ativa) continue;
+      const l0 = s.toLocal(C.pos); if (Math.abs(l0[0]) > 45 || Math.abs(l0[2]) > 45) continue;
+      const sol = s.solidos();
+      for (const [cx, cz, r] of circ) {
+        const l = s.toLocal(aoMundo(C, [cx, 0, cz]));
+        for (const B of sol) {
+          if (l[0] < B.x0 - r || l[0] > B.x1 + r || l[2] < B.z0 - r || l[2] > B.z1 + r) continue;
+          const top = B.top(clamp(l[0], B.x0, B.x1), clamp(l[2], B.z0, B.z1));
+          if (y >= top - 0.25) piso = Math.max(piso, top); else bloqueia = true;
+        }
+      }
+    }
+    // árvores: tronco e copa até o topo (por cima passa)
+    for (const [cx, cz, r] of circ) {
+      const c = aoMundo(C, [cx, 0, cz]), gx = Math.floor(c[0] / 12), gz = Math.floor(c[2] / 12);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of this.arvGrid.get(`${gx + i},${gz + j}`) || []) {
+        if (y > t.topo) continue;
+        if (Math.hypot(c[0] - t.x, c[2] - t.z) < t.copa + r) bloqueia = true;
+      }
+    }
+    return { piso, bloqueia };
+  },
   voar(dt, livre) {
     const C = this.carro, spec = VEICULOS[C.tipo], I = this.input;
     const tm = I.touch.active ? I.touch.move : [0, 0];
@@ -350,14 +377,25 @@ export const Veiculos = {
     if (chaoN > C.pos[1] + 0.4) {
       const dx = nx - C.pos[0], dz = nz - C.pos[2], d = Math.hypot(dx, dz) || 1;
       const vn = (C.vx * dx + C.vz * dz) / d; if (vn > 0) { C.vx -= dx / d * vn; C.vz -= dz / d * vn; }
-    } else { C.pos[0] = nx; C.pos[2] = nz; if (C.pos[1] < chaoN) C.pos[1] = chaoN; }
+    } else {
+      // prédios da base (lojinhas, oficina, tanque, estátua, guindaste, placares) e árvores: parede não atravessa;
+      // por cima do telhado passa e pousa (desliza ao longo da parede: tenta só x, depois só z)
+      const ox = C.pos[0], oz = C.pos[2];
+      const tenta = (x, z) => { C.pos[0] = x; C.pos[2] = z; return !this.heliEstruturas(C).bloqueia; };
+      if (!tenta(nx, nz)) {
+        if (tenta(nx, oz)) C.vz *= 0.2; else if (tenta(ox, nz)) C.vx *= 0.2; else { C.pos[0] = ox; C.pos[2] = oz; C.vx *= 0.2; C.vz *= 0.2; }
+      }
+      if (C.pos[1] < chaoN) C.pos[1] = chaoN;
+    }
+    // pouso em cima de telhado/tanque: o teto vira o chão
+    { const E = this.heliEstruturas(C); C.noTelhado = E.piso > -1e8; if (C.pos[1] < E.piso) { C.pos[1] = E.piso; C.vy = Math.max(0, C.vy); } }
     if (C.pos[1] - Math.max(chao, chaoN) < 3) for (const [cx, cz, rr] of circulosVeiculo(C.tipo)) {
       const c = aoMundo(C, [cx, 0, cz]), c0 = c.slice();
       this.collideStations(c, rr); colidirPedras(c, rr); this.colidirArvores(c, rr); colidirEscada(c, rr, true);
       const ex = c[0] - c0[0], ez = c[2] - c0[2], el = Math.hypot(ex, ez);
       if (el > 1e-4) { C.pos[0] += ex; C.pos[2] += ez; const vn = (C.vx * ex + C.vz * ez) / el; if (vn < 0) { C.vx -= ex / el * vn; C.vz -= ez / el * vn; } }
     }
-    const chaoF = (() => { const q = this.groundAt(C.pos[0], C.pos[2]); return q < -0.3 ? 0 : q; })();
+    const chaoF = (() => { const q = this.groundAt(C.pos[0], C.pos[2]); return Math.max(q < -0.3 ? 0 : q, C.noTelhado ? this.heliEstruturas(C).piso : -1e9); })();
     C.pitch = damp(C.pitch || 0, noAr ? (v / spec.vmax) * 0.2 : 0, 3, dt);
     C.roll = damp(C.roll || 0, noAr ? -vir * 0.14 * Math.min(1, Math.abs(v) / 8 + 0.4) : 0, 3, dt);
     C.alt = C.pos[1] - chaoF;
@@ -381,7 +419,7 @@ export const Veiculos = {
           const L = e.info?.ocup?.indexOf(this.slot) ?? -1;
           if (L >= 0) info.lugar = L;
           const P0 = this.carro?.dono === info.dono ? this.carro : null, alt = VEICULOS[e.tipo].voa ? (P0 ? P0.alt : (e.pose.pos[1] - Math.max(0.35, this.groundAt(e.pose.pos[0], e.pose.pos[2])))) : 0;
-          if (livre && I.hit('KeyE')) { if (alt > 1.2) this.ui.aviso('Pouse antes de sair (C desce)', 'ruim', 1800); else this.sairDoVeiculo(); }
+          if (livre && I.hit('KeyE')) { if (P0?.noTelhado && alt <= 1.2) this.ui.aviso('Em cima do telhado não dá para sair: pouse no chão (C desce)', 'ruim', 2200); else if (alt > 1.2 || P0?.noTelhado) this.ui.aviso('Pouse antes de sair (C desce)', 'ruim', 1800); else this.sairDoVeiculo(); }
           else if (livre && I.hit('KeyT')) this.acao({ tipo: 'veic_trancar' });
           this.me.arma = null;
         }

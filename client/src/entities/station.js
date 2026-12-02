@@ -116,6 +116,7 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
 // (de frente para o pátio) e o lado direito nunca passa de x = 7.6 (o poste da placa, que fica perto da
 // barraca da corrida). Os grandes crescem para trás, por cima da grama.
 export const VITRINE_FRENTE = -9.6, PLACA_X = 10;
+export const PLANTAS_X = -16.6, PLANTAS_Z0 = 10.4; // vasos da decoração: borda da base, ao lado da vaga
 export const PLACAR_X = -16.55, PLACAR_Z = [2.4, 6.5]; // placares do ranking (borda da base, atrás da mesa de peixe)
 export function vitrineLayout(v) {
   const t = v?.tipo === 'tanque' ? TANQUES[v.nivel] : AQUARIOS[v?.nivel || 0];
@@ -754,10 +755,12 @@ export class Station {
     }
     if (est?.carregador) g.put(rbox(0.5, 0.3, 0.3, 0.05), [3.2, 3.0, this.zCradle - 1], [0, 0, 0], 1, [0.2, 0.9, 0.4]);
     if (est?.decoracao) {
+      // vasos na bordinha da base (entre o concreto e a grama), ao lado da vaga — fora do estacionamento
       for (let k = 0; k < 4; k++) {
-        g.put(cylinder(0.35, 0.28, 0.5, 10), [-16 + k * 1.2, 1.8, 15], [0, 0, 0], 1, [0.6, 0.35, 0.2]);
+        const z = PLANTAS_Z0 + k * 1.8;
+        g.put(cylinder(0.35, 0.28, 0.5, 10), [PLANTAS_X, 1.8, z], [0, 0, 0], 1, [0.6, 0.35, 0.2]);
         const b = icosphere(0.45, 1); noisy(b, 0.1, 3, k);
-        g.put(b, [-16 + k * 1.2, 2.3, 15], [0, 0, 0], 1, [0.25 + k * 0.05, 0.5, 0.2]);
+        g.put(b, [PLANTAS_X, 2.3, z], [0, 0, 0], 1, [0.25 + k * 0.05, 0.5, 0.2]);
       }
       // bandeirinhas
       for (let k = 0; k < 10; k++) g.put(box(0.3, 0.35, 0.02), [-5 + k * 1.1, 6.2 - Math.sin((k / 9) * Math.PI) * 0.6, -4], [0, 0, 0], 1, CORES_JOGADOR[k % CORES_JOGADOR.length].roupa);
@@ -1164,6 +1167,20 @@ export class Station {
   }
   esconderRanking() { if (this.placares) { this.root.remove(this.placares); this.placares = null; } this.rankKey = ''; if (this.placaresMadeira) this.placaresMadeira.visible = false; }
 
+  // sólidos com altura (coordenadas locais) para o helicóptero: não atravessa parede e pousa em cima dos telhados.
+  // { x0, x1, z0, z1, top: (x, z) => altura do teto/topo }
+  solidos() {
+    const S = [], caixa = (x0, x1, z0, z1, top) => S.push({ x0, x1, z0, z1, top: typeof top === 'function' ? top : () => top });
+    for (const c of [CASA_TINTA, LOJA_CARROS, BARRACA_ARMAS, BARRACA_CORRIDA]) caixa(c.x - 2.75, c.x + 2.7, c.z - 2.4, c.z + 2.4, 4.95);
+    caixa(-16.6, -5.4, -9.25, -0.75, (x, z) => 6.45 + (z + 9.05) * (5.3 - 6.25) / 8.05); // oficina (telhado inclinado)
+    const vl = vitrineLayout(this.estVis?.vitrine);
+    if (vl.t && this.estVis?.vitrine?.tipo === 'tanque') caixa(vl.x - vl.w / 2 - vl.borda, vl.x + vl.w / 2 + vl.borda, vl.z - vl.d / 2 - vl.borda, vl.z + vl.d / 2 + vl.borda, 1.55 + vl.t.dims[1] + 0.15);
+    caixa(ESTATUA_LOCAL.x - 1.35, ESTATUA_LOCAL.x + 1.35, ESTATUA_LOCAL.z - 1.35, ESTATUA_LOCAL.z + 1.35, 6.3);
+    caixa(this.xPivot - 1.5, this.xPivot + 1.5, this.zPivot - 1.5, this.zPivot + 1.5, 10.5); // guindaste
+    if (this.placares) for (const z of PLACAR_Z) caixa(PLACAR_X - 0.4, PLACAR_X + 0.5, z - 2.05, z + 2.05, 5.75);
+    caixa(11.85, 12.15, 13.85, 14.15, 8.7); // mastro da bandeira
+    return S;
+  }
   // colisores (caixas no plano local) para o personagem
   colisores() {
     const est = this.estVis;
@@ -1191,6 +1208,7 @@ export class Station {
       ...(est?.churrasqueira ? [{ x: -10, z: 2.6, w: 1.25, d: 0.8 }] : []),
       ...(est?.rede ? [{ x: 4.5, z: -5, w: 0.3, d: 0.3 }, { x: 8.3, z: -5, w: 0.3, d: 0.3 }] : []),
       ...(est?.vasos ? [{ x: 6.9, z: 15.6, w: 3.3, d: 0.7 }] : []),
+      ...(est?.decoracao ? [{ x: PLANTAS_X, z: PLANTAS_Z0 + 2.7, w: 0.8, d: 6.2 }] : []),
       ...(this.placares ? PLACAR_Z.map((z) => ({ x: PLACAR_X - 0.15, z, w: 0.45, d: 4.0 })) : []),
     ];
   }

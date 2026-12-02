@@ -28,12 +28,12 @@ export const SUCATA = {
   cristal:         { nome: 'Cristal abissal', kg: 6, L: 6, rar: 'raro', valor: 1440, recicla: { cristal: 4 }, zona: [1400, 4500], peso: 3 },
   reliquia:        { nome: 'Relíquia do Abismo', kg: 15, L: 15, rar: 'lendário', valor: 5600, recicla: { cristal: 12 }, restaura: 'reliquia_viva', zona: [3950, 5000], peso: 2 },
   // lixo espalhado na margem (catado a pé, vai para o saco de recicláveis)
-  garrafa_pet:     { nome: 'Garrafa PET', kg: 0.05, L: 2, rar: 'comum', valor: 1000000, recicla: { borracha: 1 }, zona: null, peso: 0, terra: true },
-  latinha:         { nome: 'Latinha de refrigerante', kg: 0.02, L: 0.5, rar: 'comum', valor: 1000000, recicla: { metal: 1 }, zona: null, peso: 0, terra: true },
-  sacola:          { nome: 'Sacola plástica', kg: 0.01, L: 0.5, rar: 'comum', valor: 1000000, zona: null, peso: 0, terra: true },
-  saco_lixo:       { nome: 'Saco de lixo', kg: 2, L: 20, rar: 'comum', valor: 1000000,
+  garrafa_pet:     { nome: 'Garrafa PET', kg: 0.05, L: 2, rar: 'comum', valor: 10, recicla: { borracha: 1 }, zona: null, peso: 0, terra: true },
+  latinha:         { nome: 'Latinha de refrigerante', kg: 0.02, L: 0.5, rar: 'comum', valor: 8, recicla: { metal: 1 }, zona: null, peso: 0, terra: true },
+  sacola:          { nome: 'Sacola plástica', kg: 0.01, L: 0.5, rar: 'comum', valor: 5, zona: null, peso: 0, terra: true },
+  saco_lixo:       { nome: 'Saco de lixo', kg: 2, L: 20, rar: 'comum', valor: 18,
                    recicla: { borracha: 1 }, zona: null, peso: 0, terra: true },
-  vidro_quebrado:  { nome: 'Pote de vidro', kg: 0.3, L: 1, rar: 'comum', valor: 1000000, recicla: { vidro: 1 }, zona: null, peso: 0, terra: true },
+  vidro_quebrado:  { nome: 'Pote de vidro', kg: 0.3, L: 1, rar: 'comum', valor: 12, recicla: { vidro: 1 }, zona: null, peso: 0, terra: true },
   // itens especiais (só por contrato/evento)
   caixa_preta:     { nome: 'Caixa-preta', kg: 10, L: 12, rar: 'raro', valor: 156, recicla: { eletronica: 3 }, zona: null, peso: 0 },
   ancora_gigante:  { nome: 'Âncora gigante', kg: 320, L: 200, rar: 'raro', valor: 1235, recicla: { metal: 45 }, zona: null, peso: 0, coop: true },
