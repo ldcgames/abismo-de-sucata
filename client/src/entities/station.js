@@ -491,7 +491,7 @@ export class Station {
     }
     {
       const hx = LOJA_CARROS.x, hz = LOJA_CARROS.z;
-      const expo = modeloVeiculo(R, 'esportivo', [0.85, 0.12, 0.1]); expo.node.at(hx + 0.55, 1.68, hz).sc(0.62); this.root.add(expo.node); this.carroExpo = expo.node;
+      const expo = modeloVeiculo(R, 'carro', [0.85, 0.12, 0.1]); // (o superesportivo realista é pesado demais para ficar em todas as estações) expo.node.at(hx + 0.55, 1.68, hz).sc(0.62); this.root.add(expo.node); this.carroExpo = expo.node;
       const linhas = ['LOJA DE CARROS — compre e equipe no balcão (E)'];
       for (const k of VEIC_ORDEM) { const v = VEICULOS[k]; linhas.push(`${v.nome}: ${v.preco ? 'S$ ' + v.preco.toLocaleString('pt-BR') : 'grátis'} · cabe${v.lugares > 1 ? 'm' : ''} ${v.lugares} pessoa${v.lugares > 1 ? 's' : ''}${v.voz ? ' · voz 4×' : ''}`); }
       const pl = textQuad(R, linhas, 2.6, 1.25, { px: 1000, bg: '#1c2330', border: '#7fb2ff' });

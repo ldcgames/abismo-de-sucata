@@ -41,18 +41,14 @@ function pubMeta(i) {
 
 // ------------------------------------------------------------ HTTP estático
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json' };
-// o endereço antigo só redireciona quando o novo (deeploot.onrender.com) já estiver no ar
-let novoNoAr = false;
-async function checarNovo() {
-  if (process.env.RENDER_EXTERNAL_HOSTNAME && !/abismo-de-sucata/i.test(process.env.RENDER_EXTERNAL_HOSTNAME)) return;
-  try { const r = await fetch('https://deeploot.onrender.com/saude', { signal: AbortSignal.timeout(8000) }); novoNoAr = r.ok && /proto/.test(await r.text()); } catch { novoNoAr = false; }
-}
-if (process.env.RENDER) { checarNovo(); setInterval(checarNovo, 10 * 60_000); }
+// endereço antigo (Abismo de Sucata): desativado. Não redireciona, não serve o jogo e não aceita conexão.
+const ANTIGO = /^abismo-de-sucata\.onrender\.com$/i;
+const PAGINA_ANTIGA = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Link desativado</title><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#03121c;color:#cfefff;font:18px system-ui;text-align:center"><div><h1 style="color:#f0a23a">Este link não funciona mais</h1><p>Este endereço foi desativado.</p></div>';
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
-    // o jogo mudou de nome: o endereço antigo (Abismo de Sucata) manda todo mundo para o novo
-    if (novoNoAr && url.pathname !== '/saude' && /^abismo-de-sucata\.onrender\.com$/i.test(req.headers.host || '')) { res.writeHead(301, { location: 'https://deeploot.onrender.com' + url.pathname + url.search }); return res.end(); }
+    // o jogo mudou de nome: o endereço antigo (Abismo de Sucata) foi desativado
+    if (ANTIGO.test(req.headers.host || '') && url.pathname !== '/saude') { res.writeHead(410, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGINA_ANTIGA); }
     if (url.pathname === '/saude') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, salas: rooms.size, proto: PROTO })); }
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/' || rel === '') rel = '/client/index.html';
@@ -212,6 +208,7 @@ function sairDaSala(ws, definitivo) {
 // ------------------------------------------------------------ WebSocket
 const wss = new WebSocketServer({ server, maxPayload: 1024 * 1024 });
 wss.on('connection', (ws, req) => {
+  if (ANTIGO.test(req.headers.host || '')) { try { ws.close(4410, 'Link desativado'); } catch { /* */ } return; }
   if (ORIGENS.length && !ORIGENS.includes(req.headers.origin)) { ws.close(1008, 'origem'); return; }
   ws.ok = false; ws.balde = 60; ws.ultimoBalde = Date.now(); ws.vivo = true;
   ws.on('pong', () => { ws.vivo = true; });

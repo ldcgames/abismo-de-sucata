@@ -7,6 +7,7 @@
 import { Geo, sphere, cylinder, torus, rbox, box, lathe, tube, MAT } from '../engine/geometry.js';
 import { Node } from '../engine/renderer.js';
 import { VEICULOS } from '../../shared/data.js';
+import { CARRO_META, CARRO_DADOS } from './carro_conceito_dados.js';
 
 const spow = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -113,6 +114,12 @@ class Corpo {
   // x da lateral na altura y (0 se fora da seção)
   x(z, y) { const [, a, bt, yc, n, bb = bt] = this.secao(z); const t = clamp01(Math.abs((y - yc) / (y > yc ? bt : bb))); return a * Math.pow(1 - Math.pow(t, n), 1 / n); }
   topo(z) { const [, , bt, yc] = this.secao(z); return yc + bt; }
+  // z da superfície da frente (ou de trás) no ponto (x, y): onde o farol/lanterna encosta na lata, sem flutuar
+  frente(x, y) { for (let z = this.z1; z > this.z1 - 1.2; z -= 0.004) if (this.x(z, y) >= Math.abs(x) && Math.abs(y - this.secao(z)[3]) <= this.secao(z)[2]) return z; return this.z1; }
+  tras(x, y) { for (let z = this.z0; z < this.z0 + 1.2; z += 0.004) if (this.x(z, y) >= Math.abs(x) && Math.abs(y - this.secao(z)[3]) <= this.secao(z)[2]) return z; return this.z0; }
+  // ângulo para a peça ficar rente à curva da quina
+  yawFrente(x, y) { const d = 0.08, a = this.frente(x - d, y), b = this.frente(x + d, y); return Math.atan2(-(b - a), 2 * d); }
+  yawTras(x, y) { const d = 0.08, a = this.tras(x - d, y), b = this.tras(x + d, y); return Math.atan2(-(b - a), 2 * d); }
   meia(z) { return this.secao(z)[1]; }
   geo(cor, arcos, { escuroBaixo = 0, interior = null, faixa = null } = {}) {
     const g = new Geo();
@@ -240,15 +247,19 @@ function farol(M, g, x, y, z, w, h, yaw, s, { drl = 'L', redondo = false } = {})
   if (drl === 'L') { const a = lx(-w * 0.1); M.drlG.put(box(w * 0.8, 0.018, 0.012), [a[0], y + h * 0.36, a[2] + Math.cos(yaw) * 0.015], rot, 1, [1, 1, 1]); const b = lx(w * 0.45); M.drlG.put(box(0.018, h * 0.55, 0.012), [b[0], y + h * 0.1, b[2] + Math.cos(yaw) * 0.015], rot, 1, [1, 1, 1]); }
   else if (drl === 'linha') M.drlG.put(box(w * 0.95, 0.016, 0.012), [x, y - h * 0.38, z + Math.cos(yaw) * 0.015], rot, 1, [1, 1, 1]);
 }
+// farol e lanterna encostados na carroceria (z e ângulo tirados da própria lata, entrando 3 cm nela)
+function farolC(M, g, C, x, y, w, h, s, op) { const z = C.frente(x, y) - 0.03; farol(M, g, x, y, z, w, h, C.yawFrente(x, y), s, op); }
+function lanternaC(M, g, C, x, y, w, h, s) { const z = C.tras(x, y) + 0.03; lanterna(M, g, x, y, z, w, h, C.yawTras(x, y) + Math.PI, s); }
 // lanterna: vermelha em camadas (acesa um pouco), luz de ré branca e pisca âmbar
 function lanterna(M, g, x, y, z, w, h, yaw, s) {
   const rot = [0, yaw, 0];
-  g.put(rbox(w + 0.03, h + 0.03, 0.08, 0.03), [x, y, z + 0.02], rot, 1, PRETO);
-  M.lanternaG.put(rbox(w, h, 0.04, 0.03), [x, y, z - 0.01], rot, 1, [0.55, 0.04, 0.03]);
-  for (let k = 0; k < 3; k++) M.lanternaG.put(box(w * 0.85, 0.014, 0.01), [x, y - h * 0.3 + k * h * 0.3, z - 0.035], rot, 1, [1, 0.12, 0.08]);
+  const fz = (k) => [x + Math.sin(yaw) * k, z + Math.cos(yaw) * k]; // k > 0: para fora (para trás do carro)
+  { const [a, b] = fz(-0.02); g.put(rbox(w + 0.03, h + 0.03, 0.08, 0.03), [a, y, b], rot, 1, PRETO); }
+  { const [a, b] = fz(0.01); M.lanternaG.put(rbox(w, h, 0.04, 0.03), [a, y, b], rot, 1, [0.55, 0.04, 0.03]); }
+  for (let k = 0; k < 3; k++) { const [a, b] = fz(0.035); M.lanternaG.put(box(w * 0.85, 0.014, 0.01), [a, y - h * 0.3 + k * h * 0.3, b], rot, 1, [1, 0.12, 0.08]); }
   const rx = x - Math.cos(yaw) * w * 0.32 * s, rz = z + Math.sin(yaw) * w * 0.32 * s;
-  g.put(rbox(w * 0.22, h * 0.3, 0.02, 0.01), [rx, y - h * 0.22, rz - 0.04], rot, 1, [0.9, 0.9, 0.92]);
-  g.put(rbox(w * 0.22, h * 0.22, 0.02, 0.01), [rx, y + h * 0.2, rz - 0.04], rot, 1, [0.95, 0.55, 0.1]);
+  g.put(rbox(w * 0.22, h * 0.3, 0.02, 0.01), [rx + Math.sin(yaw) * 0.04, y - h * 0.22, rz + Math.cos(yaw) * 0.04], rot, 1, [0.9, 0.9, 0.92]);
+  g.put(rbox(w * 0.22, h * 0.22, 0.02, 0.01), [rx + Math.sin(yaw) * 0.04, y + h * 0.2, rz + Math.cos(yaw) * 0.04], rot, 1, [0.95, 0.55, 0.1]);
 }
 // grade: moldura + colmeia (ou barras) + emblema
 function grade(M, g, y, z, w, h, { tipo = 'colmeia', moldura = CROMO, cor = PRETO } = {}) {
@@ -306,13 +317,13 @@ function carro(R, cor) {
     C.friso(g, s, [[-1.95, 0.8], [-1.0, 0.79], [0.5, 0.78], [1.7, 0.8]], mix(cor, [1, 1, 1], 0.25), 0.007);
     saia(g, C, s, -0.95, 0.92, 0.34, PRETO);
     retrovisor(M, g, s * 0.82, 1.06, 0.88, cor);
-    farol(M, g, s * 0.56, 0.74, 2.1, 0.5, 0.13, s * -0.25, s);
-    lanterna(M, g, s * 0.6, 0.86, -2.1, 0.44, 0.16, s * 0.16, s);
+    farolC(M, g, C, s * 0.56, 0.72, 0.48, 0.13, s);
+    lanternaC(M, g, C, s * 0.58, 0.84, 0.42, 0.15, s);
     g.put(rbox(0.12, 0.05, 0.03, 0.01), [s * 0.88, 0.62, 1.9], [0, s * 0.6, 0], 1, [0.95, 0.55, 0.12]); // pisca lateral
   }
-  grade(M, g, 0.62, 2.16, 0.62, 0.16, { tipo: 'colmeia' });
-  para_choque(g, 0.47, 2.08, 1.8, 0.2, 0.18, cor);
-  para_choque(g, 0.52, -2.09, 1.78, 0.22, 0.17, cor, { frente: false });
+  grade(M, g, 0.62, C.frente(0, 0.62) - 0.005, 0.62, 0.16, { tipo: 'colmeia' });
+  para_choque(g, 0.47, C.frente(0, 0.47) - 0.06, 1.74, 0.2, 0.18, cor);
+  para_choque(g, 0.52, C.tras(0, 0.52) + 0.06, 1.72, 0.22, 0.17, cor, { frente: false });
   placa(g, 2.18, 0.49); placa(g, -2.19, 0.72, 1, true);
   M.lanternaG.put(box(0.36, 0.025, 0.02), [0, 1.43, -1.3], [0.9, 0, 0], 1, [1, 0.1, 0.06]); // brake light
   escapamento(M, -0.55, 0.3, -2.12);
@@ -339,8 +350,8 @@ function som(R, cor) {
   g.put(rbox(1.68, 0.52, 0.07, 0.03), [0, 1.23, -0.42], [0, 0, 0], 1, cor, MAT.LISO); // parede de trás da cabine
   for (const s of [-1, 1]) {
     retrovisor(M, g, s * 0.86, 1.06, 1.05, cor);
-    farol(M, g, s * 0.58, 0.82, 2.27, 0.44, 0.16, s * -0.18, s, { drl: 'linha' });
-    lanterna(M, g, s * 0.84, 0.82, -2.33, 0.12, 0.36, 0, s);
+    farolC(M, g, C, s * 0.58, 0.8, 0.42, 0.15, s, { drl: 'linha' });
+    lanternaC(M, g, C, s * 0.8, 0.78, 0.14, 0.3, s);
     C.friso(g, s, [[-2.1, 0.78], [-0.5, 0.77], [1.7, 0.79]], mix(cor, [1, 1, 1], 0.25), 0.007);
     g.put(rbox(0.07, 0.34, 1.9, 0.02), [s * 0.88, 1.16, -1.36], [0, 0, 0], 1, cor, MAT.LISO);
     g.put(rbox(0.1, 0.03, 1.9, 0.01), [s * 0.88, 1.34, -1.36], [0, 0, 0], 1, PRETO);
@@ -366,7 +377,7 @@ function som(R, cor) {
   }
   M.drlG.put(box(1.6, 0.03, 0.02), [0, 1.84, -1.04], [0, 0, 0], 1, [0.3, 0.6, 1]);
   M.lanternaG.put(box(1.6, 0.03, 0.02), [0, 1.04, -1.04], [0, 0, 0], 1, [0.9, 0.2, 0.9]);
-  grade(M, g, 0.76, 2.31, 0.78, 0.17, { tipo: 'barras' });
+  grade(M, g, 0.76, C.frente(0, 0.76) - 0.005, 0.78, 0.17, { tipo: 'barras' });
   para_choque(g, 0.48, 2.28, 1.82, 0.2, 0.17, mix(cor, PRETO, 0.2));
   para_choque(g, 0.48, -2.34, 1.82, 0.2, 0.15, PRETO, { frente: false });
   placa(g, 2.38, 0.48); placa(g, -2.43, 0.62, 1, true);
@@ -395,8 +406,8 @@ function caminhonete(R, cor) {
     retrovisor(M, g, s * 0.98, 1.43, 1.22, PRETO);
     g.put(rbox(0.24, 0.05, 2.1, 0.02), [s * 1.08, 0.52, 0.28], [0, 0, 0], 1, [0.2, 0.2, 0.22]); // estribo
     for (let k = 0; k < 6; k++) M.cromoG.put(box(0.2, 0.012, 0.12), [s * 1.08, 0.55, -0.6 + k * 0.36], [0, 0, 0], 1, CROMO);
-    farol(M, g, s * 0.64, 1.06, 2.72, 0.4, 0.2, s * -0.15, s);
-    lanterna(M, g, s * 0.92, 1.12, -2.67, 0.14, 0.44, 0, s);
+    farolC(M, g, C, s * 0.64, 1.02, 0.4, 0.19, s);
+    lanternaC(M, g, C, s * 0.86, 1.1, 0.14, 0.4, s);
     g.put(rbox(0.08, 0.42, 1.85, 0.02), [s * 0.96, 1.53, -1.7], [0, 0, 0], 1, cor, MAT.LISO);
     // alargadores de para-lama
     for (const zw of [zf, zt]) { const pts = []; for (let k = 0; k <= 12; k++) { const a = k / 12 * Math.PI; pts.push([s * (C.x(zw + Math.cos(a) * (rr + 0.12), rr + 0.3) + 0.04), rr + Math.sin(a) * (rr + 0.12), zw + Math.cos(a) * (rr + 0.12)]); } g.add(tube(pts, 0.07, 6), null, [0.08, 0.08, 0.09, 1]); }
@@ -405,7 +416,7 @@ function caminhonete(R, cor) {
   g.put(rbox(1.98, 0.44, 0.08, 0.02), [0, 1.53, -2.62], [0, 0, 0], 1, cor, MAT.LISO);
   for (const s of [-1, 1]) M.cromoG.add(tube([[s * 0.92, 1.73, -0.86], [s * 0.9, 2.13, -0.96], [s * 0.6, 2.21, -0.99]], 0.04, 10), null, [...CROMO, 1]);
   M.cromoG.put(cylinder(0.04, 0.04, 1.2, 10), [0, 2.21, -0.99], [0, 0, Math.PI / 2], 1, CROMO);
-  grade(M, g, 0.98, 2.74, 0.82, 0.34, { tipo: 'barras' });
+  grade(M, g, 0.98, C.frente(0, 0.98) - 0.005, 0.82, 0.32, { tipo: 'barras' });
   para_choque(g, 0.67, 2.63, 2.0, 0.28, 0.22, [0.15, 0.15, 0.17]);
   for (const s of [-1, 1]) g.add(tube([[s * 0.5, 0.55, 2.76], [s * 0.5, 1.06, 2.83], [0, 1.11, 2.85]], 0.035, 8), null, [0.2, 0.2, 0.22, 1]);
   para_choque(g, 0.67, -2.68, 2.0, 0.24, 0.2, [0.15, 0.15, 0.17], { frente: false });
@@ -563,7 +574,14 @@ function heli(R, cor) {
   for (const s of [-1, 1]) g.put(rbox(0.04, 0.26, 0.3, 0.02), [s * 0.65, 1.9, -4.42], [0, 0, 0], 1, PRETO);
   g.add(tube([[0, 1.7, -4.9], [0, 1.35, -5.15]], 0.025, 6), null, [...PRETO, 1]);
   // capô do motor, entradas de ar, escapes e mastro
-  g.put(rbox(0.9, 0.42, 1.6, 0.18), [0, 2.42, -0.6], [0, 0, 0], 1, cor, MAT.LISO);
+  // carenagem do motor aerodinâmica (gota) em cima da cabine
+  g.put(loftZ(suave([[-1.55, 0.12, 0.08, 2.32, 3, 0.05], [-1.2, 0.36, 0.22, 2.36, 3, 0.1], [-0.4, 0.46, 0.3, 2.38, 3, 0.12], [0.3, 0.44, 0.24, 2.36, 3, 0.1], [0.75, 0.2, 0.06, 2.3, 3, 0.04]], 6), 36), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
+  // tubo de pitot, antenas e farol de busca
+  M.cromoG.add(tube([[0.25, 1.25, 2.05], [0.25, 1.25, 2.45]], 0.012, 6), null, [...CROMO, 1]);
+  for (const [x, z] of [[0, -1.3], [0.2, 0.5]]) g.add(tube([[x, 2.3, z], [x, 2.55, z - 0.12]], 0.008, 4), null, [...PRETO, 1]);
+  g.put(cylinder(0.1, 0.12, 0.14, 16), [0.35, 0.62, 1.55], [Math.PI / 2 + 0.4, 0, 0], 1, [0.2, 0.2, 0.22], MAT.METAL);
+  // moldura preta da bolha e da janela de cima
+  for (const s of [-1, 1]) g.add(tube([[s * 0.6, 1.0, 1.95], [s * 0.78, 1.5, 1.6], [s * 0.82, 2.0, 1.1], [s * 0.7, 2.25, 0.6]], 0.03, 6), null, [...PRETO, 1]);
   for (const s of [-1, 1]) { g.put(rbox(0.05, 0.22, 0.4, 0.04), [s * 0.45, 2.45, -0.1], [0, 0, 0], 1, PRETO); for (let k = 0; k < 4; k++) g.put(box(0.06, 0.012, 0.36), [s * 0.47, 2.37 + k * 0.05, -0.1], [0, 0, 0], 1, GRAFITE); }
   for (const s of [-1, 1]) M.cromoG.put(cylinder(0.08, 0.07, 0.3, 14), [s * 0.28, 2.45, -1.45], [Math.PI / 2 + 0.3, 0, 0], 1, [0.35, 0.35, 0.37]);
   M.cromoG.put(cylinder(0.09, 0.11, 0.45, 16), [0, 2.85, -0.2], [0, 0, 0], 1, [0.45, 0.45, 0.47]);
@@ -581,16 +599,18 @@ function heli(R, cor) {
   M.lanternaG.put(sphere(0.045, 8, 6), [-0.86, 1.6, 0.2], [0, 0, 0], 1, [1, 0.1, 0.05]);
   // rotor principal: cubo, 4 pás com ponta pintada (gira no eixo y)
   const rg = new Geo();
-  rg.put(cylinder(0.2, 0.24, 0.16, 18), [0, 0, 0], [0, 0, 0], 1, [0.3, 0.3, 0.32], MAT.METAL);
+  rg.put(cylinder(0.2, 0.24, 0.16, 24), [0, 0, 0], [0, 0, 0], 1, [0.3, 0.3, 0.32], MAT.METAL);
+  rg.put(cylinder(0.34, 0.34, 0.06, 28), [0, -0.22, 0], [0, 0, 0], 1, [0.55, 0.55, 0.57], MAT.METAL); // prato oscilante
   rg.put(sphere(0.12, 12, 8), [0, 0.1, 0], [0, 0, 0], 1, [0.4, 0.4, 0.42], MAT.METAL);
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2;
     rg.put(rbox(0.3, 0.06, 0.14, 0.02), [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], [0, -a, 0], 1, [0.35, 0.35, 0.37], MAT.METAL);
-    for (let j = 0; j < 8; j++) { const rr = 0.55 + j * 0.47, larg = 0.3 - j * 0.008; rg.put(box(0.48, 0.035 - j * 0.002, larg), [Math.cos(a) * rr, -j * 0.012, Math.sin(a) * rr], [0, -a, 0.03], 1, j === 7 ? [0.95, 0.8, 0.1] : [0.12, 0.12, 0.13]); }
+    for (let j = 0; j < 14; j++) { const rr = 0.5 + j * 0.3, larg = 0.3 - j * 0.006; rg.put(rbox(0.31, 0.035 - j * 0.0012, larg, 0.012), [Math.cos(a) * rr, -j * j * 0.0009, Math.sin(a) * rr], [0, -a, 0.02], 1, j >= 12 ? [0.95, 0.8, 0.1] : [0.1, 0.1, 0.11]); }
+    rg.put(cylinder(0.05, 0.05, 0.3, 10), [Math.cos(a) * 0.2, 0.12, Math.sin(a) * 0.2], [0, 0, 0], 1, [0.5, 0.5, 0.52], MAT.METAL); // haste do passo
   }
   const rotor = new Node('rotor'); rotor.mesh = R.createMesh(rg, { rough: 0.4, metal: 0.4 }); rotor.at(0, 3.1, -0.2); M.node.add(rotor);
   // disco borrado (aparece girando rápido)
-  const dg = new Geo(); dg.put(cylinder(4.3, 4.3, 0.01, 48, true), [0, 0, 0], [0, 0, 0], 1, [0.1, 0.1, 0.11]);
+  const dg = new Geo(); dg.put(cylinder(4.6, 4.6, 0.01, 56, true), [0, 0, 0], [0, 0, 0], 1, [0.1, 0.1, 0.11]);
   const disco = new Node('rotor_disco'); disco.mesh = R.createMesh(dg, { opacity: 0.12, castShadow: false, doubleSide: true }); disco.at(0, 3.08, -0.2); disco.visible = false; M.node.add(disco);
   const tg = new Geo(); tg.put(cylinder(0.08, 0.08, 0.12, 12), [0, 0, 0], [0, 0, Math.PI / 2], 1, [0.3, 0.3, 0.32], MAT.METAL);
   for (let k = 0; k < 2; k++) tg.put(box(0.03, 0.62, 0.1), [0.04, 0, 0], [k * Math.PI / 2, 0, 0], 1, k ? [0.95, 0.8, 0.1] : [0.12, 0.12, 0.13]);
@@ -600,7 +620,68 @@ function heli(R, cor) {
   return M.fechar(g, { rough: 0.3 });
 }
 
-const FAB = { patinete, moto, motoesp, carro, som, caminhonete, esportivo, heli };
+// ===================================================================== SUPERESPORTIVO (modelo realista importado)
+// "Car Concept" (Khronos glTF Sample Assets, CC-BY 4.0; base em domínio público de Unity Fan). Sem texturas: cada
+// material vira uma cor (a pintura principal é a cor do jogador). Portas e rodas separadas para abrir e girar.
+let carroCache = null;
+function carroDecodificar() {
+  if (carroCache) return carroCache;
+  const bin = atob(CARRO_DADOS), u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const out = {};
+  for (const [k, G] of Object.entries(CARRO_META.grupos)) {
+    let o = G.off;
+    const P = new Int16Array(u8.buffer.slice(o, o + G.nv * 6)); o += G.nv * 6;
+    const N = new Int8Array(u8.buffer.slice(o, o + G.nv * 3)); o += G.nv * 3;
+    const C = new Uint8Array(u8.buffer.slice(o, o + G.nv)); o += G.nv; if (o % 2) o++;
+    const I = new Uint16Array(u8.buffer.slice(o, o + G.ni * 2));
+    out[k] = { P, N, C, I, nv: G.nv };
+  }
+  return (carroCache = out);
+}
+function carroGeo(G, pal, espelho = false) {
+  const g = new Geo(), q = 1 / CARRO_META.q, sx = espelho ? -1 : 1;
+  for (let v = 0; v < G.nv; v++) {
+    g.p.push(G.P[v * 3] * q * sx, G.P[v * 3 + 1] * q, G.P[v * 3 + 2] * q);
+    g.n.push(G.N[v * 3] / 127 * sx, G.N[v * 3 + 1] / 127, G.N[v * 3 + 2] / 127);
+    const [c, m] = pal[G.C[v]] || pal[5]; g.c.push(c[0], c[1], c[2], 1); g.u.push(0, 0, m, 0);
+  }
+  for (let k = 0; k < G.I.length; k += 3) { if (espelho) g.i.push(G.I[k], G.I[k + 2], G.I[k + 1]); else g.i.push(G.I[k], G.I[k + 1], G.I[k + 2]); }
+  return g;
+}
+function esportivoReal(R, cor) {
+  const M = new Montador(R, 'esportivo'), D = carroDecodificar();
+  const L = MAT.LISO, MT = MAT.METAL;
+  const pal = {
+    1: [cor, L], 2: [[0.05, 0.05, 0.06], L], 3: [[0.05, 0.07, 0.09], L], 4: [[0.1, 0.1, 0.11], MT], 5: [[0.08, 0.08, 0.09], L], 6: [[0.045, 0.045, 0.05], MAT.TECIDO],
+    7: [mix(cor, PRETO, 0.35), MAT.TECIDO], 8: [[0.55, 0.56, 0.58], MT], 9: [[0.92, 0.92, 0.9], L], 10: [[0.95, 0.55, 0.12], L], 11: [[0.7, 0.04, 0.03], L],
+    12: [[0.9, 0.92, 0.95], MT], 13: [[0.82, 0.84, 0.87], MT], 14: [[0.82, 0.12, 0.08], L], 15: [[0.45, 0.45, 0.47], MT], 16: [[0.045, 0.045, 0.05], MAT.BORRACHA],
+    17: [[0.78, 0.8, 0.83], MT], 18: [[0.08, 0.08, 0.09], MT],
+  };
+  const g = carroGeo(D.corpo, pal);
+  g.add(carroGeo(D.farol, pal));
+  M.vidroG.add(carroGeo(D.vidro, pal));
+  M.lanternaG.add(carroGeo(D.lanterna, pal));
+  M.farolG.add(carroGeo(D.farol, pal));
+  // portas: dobradiça na frente (posição do nó original), abrem para fora
+  for (const [lado, s] of [['L', 1], ['R', -1]]) {
+    const pp = CARRO_META.portas[lado], piv = new Node('porta'); piv.at(pp[0], pp[1], pp[2]); M.node.add(piv);
+    const n = new Node('folha_porta'); n.mesh = R.createMesh(carroGeo(D['porta' + lado], pal), { rough: 0.24, metal: 0.35 }); piv.add(n);
+    const v = new Node('vidro_porta'); v.mesh = R.createMesh(carroGeo(D['portaVidro' + lado], pal), { opacity: 0.45, rough: 0.03, metal: 0.3, castShadow: false, doubleSide: true }); piv.add(v);
+    M.portas.push({ piv, eixo: 'y', abre: -s * 1.0, lado: s, fora: [s * 1.95, 0.25], t: -9, aberta: 0 });
+  }
+  // rodas: a dianteira esquerda é o molde (espelhada para o lado direito)
+  const mL = R.createMesh(carroGeo(D.roda, pal), { rough: 0.45, metal: 0.5 }), mR = R.createMesh(carroGeo(D.roda, pal, true), { rough: 0.45, metal: 0.5 });
+  for (const [k, pos] of Object.entries(CARRO_META.rodas)) {
+    const n = new Node('roda'); n.mesh = pos[0] > 0 ? mL : mR;
+    const piv = new Node('pivo_roda'); piv.at(pos[0], pos[1], pos[2]); piv.add(n); M.node.add(piv);
+    M.rodas.push({ n, piv, dianteira: pos[2] > 0, r: pos[1], raios: 10, lado: Math.sign(pos[0]) });
+  }
+  M.assentos.push([0.42, 0.2, -0.2, 'banco', 0], [-0.42, 0.2, -0.2, 'banco', 1]);
+  return M.fechar(g);
+}
+
+const FAB = { patinete, moto, motoesp, carro, som, caminhonete, esportivo: esportivoReal, heli };
 export function modeloVeiculo(R, tipo, cor) { return (FAB[tipo] || patinete)(R, cor || [0.7, 0.1, 0.1]); }
 // círculos de colisão no plano (frente/trás), em coordenadas do veículo
 export function circulosVeiculo(tipo) {
