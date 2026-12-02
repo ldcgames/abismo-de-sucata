@@ -592,17 +592,17 @@ export class Guardiao {
       // --------------------------------------------------------------- Colosso
       case 'pedra': {
         // chega na parede, enfia a mão, arranca a pedra, gira e arremessa
-        const tg = pr - 0.9; // começa a pegar
+        const tg = pr - 0.7; // começa a pegar
         if (x < tg) return P;
         if (x < pr) { // agarra
-          const k = ease((x - tg) / 0.45), k2 = ease((x - tg - 0.5) / 0.4);
-          rig.pedraMao.visible = x > tg + 0.45;
+          const k = ease((x - tg) / 0.35), k2 = ease((x - tg - 0.38) / 0.3);
+          rig.pedraMao.visible = x > tg + 0.35;
           return { ...P, sD: [lerp(-1.75, -0.6, k2), 0, 0.25], cD: lerp(-0.2, -1.4, k2) * k, lean: 0.25 * k - 0.1 * k2, twist: -0.25 * k, y: Math.sin(t * 30) * 0.03 * (k - k2) };
         }
-        const L = 0.45; // solta a pedra em lanca (t0 + 0.45)
+        const L = 0.3; // solta a pedra em lanca (t0 + 0.3)
         rig.pedraMao.visible = e < L;
         if (e < L) { const k = ease(e / L); return { ...P, sD: [lerp(-0.6, 0.9, k), 0, 0.35], cD: lerp(-1.4, -1.9, k), twist: lerp(-0.25, 0.55, k), lean: -0.15 * k, sE: [-0.8 * k, 0, 0.4] }; }
-        const k = ease((e - L) / 0.35);
+        const k = ease((e - L) / 0.25);
         return { ...P, sD: [lerp(0.9, -1.9, k), 0, 0.2], cD: lerp(-1.9, -0.1, k), twist: lerp(0.55, -0.45, k), lean: lerp(-0.15, 0.35, k), sE: [0.4, 0, 0.35], pD: [0.3 * k, 0], pE: [-0.35 * k, 0], jE: 0.3 * k };
       }
       case 'onda': {
@@ -629,7 +629,7 @@ export class Guardiao {
           return { ...P, sD: [lerp(-0.9, 0.6, k2) * k, -0.6 * k * (1 - k2), 0.1], cD: lerp(-2.1, -1.8, k2) * k, twist: lerp(0.35, 0.45, k2) * k, lean: 0.25 * k - 0.2 * k2 };
         }
         rig.grade.rot(-1.7, 0, 0);
-        const ciclo = 0.38, i = Math.floor(e / ciclo), f = (e - i * ciclo) / ciclo;
+        const ciclo = 0.26, i = Math.floor(e / ciclo), f = (e - i * ciclo) / ciclo;
         if (i > 2) return P;
         rig.pedraMao.visible = f < 0.45;
         const k = ease(f / 0.45), k2 = ease((f - 0.45) / 0.3);
@@ -638,7 +638,7 @@ export class Guardiao {
       case 'chamas': {
         rig.grade.rot(-1.7 * ease(x / 0.4), 0, 0);
         if (x < pr) { const k = ease(x / pr); return { ...P, lean: -0.35 * k, hp: -0.4 * k, sE: [0.5 * k, 0, 0.9 * k], sD: [0.5 * k, 0, 0.9 * k], cE: -0.6, cD: -0.6, agacha: -0.1 * k }; }
-        const sw = Math.sin(e * 2.4) * 0.9;
+        const sw = Math.sin(e * 2.4) * 1.3;
         return { ...P, lean: 0.25, hp: 0.1, twist: sw * 0.55, qy: sw * 0.3, sE: [0.3, 0, 1.0], sD: [0.3, 0, 1.0], cE: -0.7, cD: -0.7, agacha: -0.2 };
       }
       case 'rachadura': {

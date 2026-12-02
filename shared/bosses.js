@@ -40,22 +40,22 @@ export const NIVEIS = ['facil', 'medio', 'dificil'];
 // Cada ataque gera "impactos" com hora marcada: o cliente desenha o aviso no chão e o servidor aplica o dano.
 const ATQ = {
   // Colosso de Sucata
-  pedra: { prep: 2000, exec: 1500, alcance: [6, 30] },
-  onda: { prep: 1600, exec: 1800, alcance: [0, 14] },
-  soco: { prep: 1300, exec: 900, alcance: [0, 7] },
-  investida: { prep: 1500, exec: 1700, alcance: [8, 30] },
+  pedra: { prep: 1500, exec: 1100, alcance: [6, 30] },
+  onda: { prep: 1050, exec: 1500, alcance: [0, 14] },
+  soco: { prep: 750, exec: 700, alcance: [0, 7] },
+  investida: { prep: 950, exec: 1200, alcance: [8, 30] },
   // Guardião da Fornalha
-  lava: { prep: 1800, exec: 1700, alcance: [6, 30] },
-  chamas: { prep: 1400, exec: 2400, alcance: [0, 11] },
-  rachadura: { prep: 1700, exec: 1500, alcance: [0, 22] },
-  brasas: { prep: 1500, exec: 2400, alcance: [0, 30] },
+  lava: { prep: 1150, exec: 1300, alcance: [6, 30] },
+  chamas: { prep: 900, exec: 2400, alcance: [0, 11] },
+  rachadura: { prep: 1050, exec: 1100, alcance: [0, 22] },
+  brasas: { prep: 950, exec: 2000, alcance: [0, 30] },
   // Escavador Cego
-  cavar: { prep: 1100, exec: 4300, alcance: [5, 40] },
-  broca: { prep: 1300, exec: 2600, alcance: [5, 26] },
-  garras: { prep: 900, exec: 800, alcance: [0, 6.5] },
-  tremor: { prep: 1500, exec: 2600, alcance: [0, 40] },
+  cavar: { prep: 650, exec: 2600, alcance: [5, 40] },
+  broca: { prep: 750, exec: 1500, alcance: [5, 26] },
+  garras: { prep: 550, exec: 600, alcance: [0, 6.5] },
+  tremor: { prep: 950, exec: 2100, alcance: [0, 40] },
   // médio e difícil: uma vez só, quando a vida cai para 1.500
-  giro: { prep: 1400, exec: 2200, alcance: [0, 99] },
+  giro: { prep: 1000, exec: 2000, alcance: [0, 99] },
 };
 export const GIRO_HP = 1500;
 const DANO = { facil: 1, medio: 1.25, dificil: 1.5 };
@@ -179,7 +179,7 @@ function escolherAlvo(B, players, rnd) {
 function plano(B, nome, alvoXZ, now, rnd) {
   const b = B.boss, A = ATQ[nome], imp = [], extra = {};
   let prep = A.prep;
-  if (nome === 'pedra') { const pa = Math.atan2(b.x, b.z), RP = ARENA.rParede - 3.5, d = Math.hypot(Math.sin(pa) * RP - b.x, Math.cos(pa) * RP - b.z); prep = clamp(d / 4.2 * 1000 + 1200, 1500, 5200); }
+  if (nome === 'pedra') { const pa = Math.atan2(b.x, b.z), RP = ARENA.rParede - 3.5, d = Math.hypot(Math.sin(pa) * RP - b.x, Math.cos(pa) * RP - b.z); prep = clamp(d / 5.5 * 1000 + 800, 1100, 4200); }
   const t0 = now + prep;
   const dir = ang(alvoXZ[0] - b.x, alvoXZ[1] - b.z);
   const fx = Math.sin(dir), fz = Math.cos(dir);
@@ -189,43 +189,43 @@ function plano(B, nome, alvoXZ, now, rnd) {
       // vai até a parede, arranca uma pedra e joga no alvo (a pedra cai onde o alvo estava quando ela sai da mão)
       const pa = Math.atan2(b.x, b.z); // ponto da parede mais perto do boss
       extra.parede = [Math.sin(pa) * ARENA.rParede, Math.cos(pa) * ARENA.rParede];
-      extra.lanca = t0 + 450;
+      extra.lanca = t0 + 300;
       const [x, z] = dentro(alvoXZ[0], alvoXZ[1]);
       // o lugar onde a pedra cai é decidido quando ela sai da mão (dá para correr do círculo)
-      imp.push({ t: t0 + 1350, tipo: 'circulo', x, z, r: 3.1, dano: 26, kb: 10, voa: true, fx: 'pedra', segue: true, fixaEm: t0 + 450 });
+      imp.push({ t: t0 + 850, tipo: 'circulo', x, z, r: 3.1, dano: 26, kb: 10, voa: true, fx: 'pedra', segue: true, fixaEm: t0 + 300 });
       break;
     }
     case 'onda': {
       // bate os dois punhos no chão: um anel de choque se espalha (pule por cima!)
-      imp.push({ t: t0 + 250, tipo: 'circulo', x: b.x + fx * 2.2, z: b.z + fz * 2.2, r: 3.2, dano: 22, kb: 9, voa: true, fx: 'punhos' });
-      imp.push({ t: t0 + 300, tipo: 'anel', x: b.x, z: b.z, r0: 3, v: 11, larg: 1.6, ate: t0 + 300 + 2200, dano: 18, kb: 7, fx: 'anel' });
+      imp.push({ t: t0 + 180, tipo: 'circulo', x: b.x + fx * 2.2, z: b.z + fz * 2.2, r: 3.2, dano: 22, kb: 9, voa: true, fx: 'punhos' });
+      imp.push({ t: t0 + 250, tipo: 'anel', x: b.x, z: b.z, r0: 3, v: 15, larg: 1.6, ate: t0 + 250 + 1650, dano: 18, kb: 7, fx: 'anel' });
       break;
     }
     case 'soco': {
       const x = b.x + fx * 3.6, z = b.z + fz * 3.6;
-      imp.push({ t: t0 + 200, tipo: 'circulo', x, z, r: 3.4, dano: 30, kb: 14, voa: true, fx: 'soco' });
+      imp.push({ t: t0 + 120, tipo: 'circulo', x, z, r: 3.4, dano: 30, kb: 14, voa: true, fx: 'soco' });
       break;
     }
     case 'investida': {
       const L = Math.min(26, Math.hypot(alvoXZ[0] - b.x, alvoXZ[1] - b.z) + 5);
       const [x1, z1] = dentro(b.x + fx * L, b.z + fz * L, 3.5);
-      extra.de = [b.x, b.z]; extra.para = [x1, z1]; extra.ini = t0; extra.dur = 1100;
-      imp.push({ t: t0, tipo: 'faixa', x0: b.x, z0: b.z, x1, z1, larg: 3.6, ate: t0 + 1100, dano: 28, kb: 15, voa: true, fx: 'investida' });
+      extra.de = [b.x, b.z]; extra.para = [x1, z1]; extra.ini = t0; extra.dur = 780;
+      imp.push({ t: t0, tipo: 'faixa', x0: b.x, z0: b.z, x1, z1, larg: 3.6, ate: t0 + 780, dano: 28, kb: 15, voa: true, fx: 'investida' });
       break;
     }
     case 'lava': {
       // abre a grade do peito, tira 3 pedras de lava da fornalha e joga (deixam poças de lava)
-      extra.lanca = t0 + 350;
+      extra.lanca = t0 + 250;
       for (let k = 0; k < 3; k++) {
         const ox = k ? (rnd() - 0.5) * 9 : 0, oz = k ? (rnd() - 0.5) * 9 : 0;
         const [x, z] = dentro(alvoXZ[0] + ox, alvoXZ[1] + oz);
-        imp.push({ t: t0 + 1100 + k * 380, tipo: 'circulo', x, z, r: 2.6, dano: 22, kb: 8, voa: false, fx: 'lava', poca: { r: 2.5, dps: 14, ms: 4500 }, segue: true, fixaEm: t0 + 350 + k * 380, ox, oz });
+        imp.push({ t: t0 + 700 + k * 260, tipo: 'circulo', x, z, r: 2.6, dano: 22, kb: 8, voa: false, fx: 'lava', poca: { r: 2.5, dps: 14, ms: 4500 }, segue: true, fixaEm: t0 + 250 + k * 260, ox, oz });
       }
       break;
     }
     case 'chamas': {
       // sopro de fogo pela grade da fornalha, varrendo um leque na frente
-      imp.push({ t: t0, tipo: 'leque', x: b.x, z: b.z, yaw: dir, abre: 0.62, len: 12, ate: t0 + 2200, dps: 32, varre: 0.9, fx: 'chamas' });
+      imp.push({ t: t0, tipo: 'leque', x: b.x, z: b.z, yaw: dir, abre: 0.62, len: 12, ate: t0 + 2200, dps: 32, varre: 1.3, fx: 'chamas' });
       break;
     }
     case 'rachadura': {
@@ -233,7 +233,7 @@ function plano(B, nome, alvoXZ, now, rnd) {
       for (let k = 0; k < 5; k++) {
         const a2 = dir + (k - 2) * 0.55;
         const [x1, z1] = dentro(b.x + Math.sin(a2) * 22, b.z + Math.cos(a2) * 22, 1);
-        imp.push({ t: t0 + 450 + k * 60, tipo: 'faixa', x0: b.x, z0: b.z, x1, z1, larg: 2.0, ate: t0 + 700 + k * 60, dano: 24, kb: 9, voa: true, fx: 'rachadura' });
+        imp.push({ t: t0 + 250 + k * 40, tipo: 'faixa', x0: b.x, z0: b.z, x1, z1, larg: 2.0, ate: t0 + 450 + k * 40, dano: 24, kb: 9, voa: true, fx: 'rachadura' });
       }
       break;
     }
@@ -243,31 +243,31 @@ function plano(B, nome, alvoXZ, now, rnd) {
       for (let k = 0; k < 9; k++) {
         const base = alvos.length ? alvos[k % alvos.length] : alvoXZ;
         const [x, z] = dentro(base[0] + (rnd() - 0.5) * 8, base[1] + (rnd() - 0.5) * 8);
-        imp.push({ t: t0 + 300 + k * 220, tipo: 'circulo', x, z, r: 1.9, dano: 15, kb: 5, voa: false, fx: 'brasa' });
+        imp.push({ t: t0 + 200 + k * 170, tipo: 'circulo', x, z, r: 1.9, dano: 15, kb: 5, voa: false, fx: 'brasa' });
       }
       break;
     }
     case 'cavar': {
       // some no chão (sem deixar buraco), anda por baixo até o alvo e sai de baixo dele
-      extra.desce = t0; extra.sobe = t0 + 3000;
+      extra.desce = t0; extra.sobe = t0 + 1900;
       extra.de = [b.x, b.z];
-      imp.push({ t: t0 + 3000, tipo: 'circulo', x: 0, z: 0, r: 3.6, dano: 34, kb: 12, voa: true, fx: 'emergir', segue: true, fixaEm: t0 + 3000 - 1100, noBoss: true });
+      imp.push({ t: t0 + 1900, tipo: 'circulo', x: 0, z: 0, r: 3.6, dano: 34, kb: 12, voa: true, fx: 'emergir', segue: true, fixaEm: t0 + 1900 - 650, noBoss: true });
       break;
     }
     case 'broca': {
       // arremessa a broca giratória presa na corrente e puxa de volta
       const L = 24;
       const [x1, z1] = dentro(b.x + fx * L, b.z + fz * L, 1);
-      imp.push({ t: t0, tipo: 'broca', x0: b.x + fx * 1.5, z0: b.z + fz * 1.5, x1, z1, ida: 900, para: 250, volta: 900, larg: 2.0, dano: 26, kb: 10, fx: 'broca' });
+      imp.push({ t: t0, tipo: 'broca', x0: b.x + fx * 1.5, z0: b.z + fz * 1.5, x1, z1, ida: 520, para: 120, volta: 520, larg: 2.0, dano: 26, kb: 10, fx: 'broca' });
       break;
     }
     case 'giro': {
       // abre os braços e gira: o golpe pega TODO MUNDO que está na sala (não dá para fugir nem pular)
-      imp.push({ t: t0 + 500, tipo: 'todos', dano: B.giroDano, exato: true, kb: 9, voa: true, fx: 'giro' });
+      imp.push({ t: t0 + 350, tipo: 'todos', dano: B.giroDano, exato: true, kb: 9, voa: true, fx: 'giro' });
       break;
     }
     case 'garras': {
-      imp.push({ t: t0 + 120, tipo: 'leque', x: b.x, z: b.z, yaw: dir, abre: 1.0, len: 6.8, ate: t0 + 320, dano: 30, kb: 12, voa: true, fx: 'garras' });
+      imp.push({ t: t0 + 80, tipo: 'leque', x: b.x, z: b.z, yaw: dir, abre: 1.0, len: 6.8, ate: t0 + 260, dano: 30, kb: 12, voa: true, fx: 'garras' });
       break;
     }
     case 'tremor': {
@@ -277,7 +277,7 @@ function plano(B, nome, alvoXZ, now, rnd) {
       for (let k = 0; k < 10; k++) {
         const base = alvos.length && k % 2 === 0 ? alvos[(k / 2) % alvos.length] : [(rnd() - 0.5) * 36, (rnd() - 0.5) * 36];
         const [x, z] = dentro(base[0] + (rnd() - 0.5) * 3, base[1] + (rnd() - 0.5) * 3);
-        imp.push({ t: t0 + 700 + k * 170, tipo: 'circulo', x, z, r: 2.2, dano: 20, kb: 6, voa: false, fx: 'teto' });
+        imp.push({ t: t0 + 450 + k * 130, tipo: 'circulo', x, z, r: 2.2, dano: 20, kb: 6, voa: false, fx: 'teto' });
       }
       break;
     }
@@ -369,7 +369,7 @@ function tickBatalha(G, B, players, now, dt, rnd, ev) {
         b.oculto = true;
         // anda por baixo da terra atrás do alvo (deixa só um rastro de poeira)
         const al = B._pos[b.alvo] || Object.values(B._pos)[0];
-        if (al && now < X.sobe - 1100) { const dx = al[0] - b.x, dz = al[1] - b.z, d = Math.hypot(dx, dz); if (d > 0.3) { const v = Math.min(d, 9.5 * dt); b.x += dx / d * v; b.z += dz / d * v; } }
+        if (al && now < X.sobe - 650) { const dx = al[0] - b.x, dz = al[1] - b.z, d = Math.hypot(dx, dz); if (d > 0.3) { const v = Math.min(d, 24 * dt); b.x += dx / d * v; b.z += dz / d * v; } }
       } else if (now >= X.sobe) b.oculto = false;
     }
     // impactos que seguem o alvo ficam fixos na hora marcada (o aviso no chão aparece aí)
