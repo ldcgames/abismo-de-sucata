@@ -71,7 +71,7 @@ export function construirArena(R, nivel) {
   const T = TEMAS[nivel];
   const root = new Node('arena_' + nivel);
   const luzes = []; // locais (somadas ao centro da arena)
-  const sh = new Node('casca'); sh.mesh = R.createMesh(casca(T, nivel), { rough: 0.95, doubleSide: true }); root.add(sh);
+  const sh = new Node('casca'); sh.mesh = R.createMesh(casca(T, nivel), { rough: 0.95, doubleSide: true, castShadow: false }); root.add(sh);
   const g = new Geo(), ge = new Geo(); // decoração e partes acesas
   const RW = ARENA.rParede;
   let seed = 1;
@@ -127,7 +127,7 @@ export function construirArena(R, nivel) {
     // lanternas penduradas nas escoras (luz quente)
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.25 + Math.PI / 6; luzes.push({ pos: [Math.sin(a) * 12, 7, Math.cos(a) * 12], col: [2.2, 1.5, 0.8], range: 20 }); }
   }
-  const det = new Node('decor'); det.mesh = R.createMesh(g, { rough: 0.85 }); root.add(det);
+  const det = new Node('decor'); det.mesh = R.createMesh(g, { rough: 0.85, castShadow: false }); root.add(det);
   if (ge.vcount) {
     const cor = nivel === 'medio' ? [1, 0.45, 0.07] : nivel === 'dificil' ? [0.35, 0.8, 1] : [1, 0.95, 0.8];
     const ac = new Node('acesas'); ac.mesh = R.createMesh(ge, nivel === 'medio' ? { color: [1, 1, 1], emissive: [1, 1, 1], vertexEmissive: true, glow: 1.6, castShadow: false, rough: 1 } : { color: cor, emissive: cor, glow: 2.6, castShadow: false, rough: 1 }); root.add(ac);

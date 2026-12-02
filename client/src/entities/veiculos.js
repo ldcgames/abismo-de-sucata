@@ -53,7 +53,7 @@ function rodaGeo(r, w, aro = CROMO, raios = 5, pinca = null) {
   for (const s of [-1, 1]) {
     g.put(cylinder(ra, ra, 0.03, 22), [s * w * 0.4, 0, 0], [0, 0, Math.PI / 2], 1, aro.map((c) => c * 0.55));
     g.put(torus(ra, 0.025, 22, 6), [s * w * 0.42, 0, 0], [0, 0, Math.PI / 2], 1, aro);
-    for (let k = 0; k < raios; k++) { const a = (k / raios) * Math.PI * 2; g.put(rbox(0.03, ra * 0.95, 0.07, 0.01), [s * w * 0.43, Math.cos(a) * ra * 0.5, Math.sin(a) * ra * 0.5], [a, 0, 0], 1, aro); }
+    for (let k = 0; k < raios; k++) { const a = (k / raios) * Math.PI * 2; g.put(box(0.03, ra * 0.95, 0.07), [s * w * 0.43, Math.cos(a) * ra * 0.5, Math.sin(a) * ra * 0.5], [a, 0, 0], 1, aro); }
     g.put(cylinder(ra * 0.22, ra * 0.22, 0.05, 12), [s * w * 0.44, 0, 0], [0, 0, Math.PI / 2], 1, aro.map((c) => c * 0.8));
   }
   if (pinca) g.put(rbox(0.05, ra * 0.7, ra * 0.45, 0.015), [w * 0.3, ra * 0.35, 0], [0, 0, 0], 1, pinca);

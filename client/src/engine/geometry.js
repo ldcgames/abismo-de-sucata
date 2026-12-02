@@ -194,6 +194,9 @@ export function torus(R = 1, r = 0.2, seg = 24, sides = 10) {
 // caixa com cantos arredondados (superelipsoide aproximada)
 export function rbox(w = 1, h = 1, d = 1, round = 0.08, seg = 3) {
   const g = new Geo();
+  // peças pequenas não precisam de tantos gomos no canto (o arredondado nem aparece): bem menos triângulos
+  const maior = Math.max(w, h, d);
+  if (maior < 0.45) seg = Math.min(seg, 1); else if (maior < 1.6) seg = Math.min(seg, 2);
   const n = seg * 2 + 2;
   // cubo subdividido e "inflado" nos cantos
   const faces = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]];

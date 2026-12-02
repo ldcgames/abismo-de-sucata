@@ -292,7 +292,7 @@ function buildCrystalsAndRuins(R) {
 export function buildRocks(R) {
   const variants = [];
   for (let v = 0; v < 5; v++) {
-    const g = icosphere(1, 3);
+    const g = icosphere(1, 2);
     noisy(g, 0.28, 0.9, v * 7.3);
     g.displace((x, y, z) => (y < -0.3 ? (y + 0.3) * 0.4 : 0) + noise3(x * 3 + v, y * 3, z * 3) * 0.05);
     g.colorize((x, y, z, nx, ny) => {

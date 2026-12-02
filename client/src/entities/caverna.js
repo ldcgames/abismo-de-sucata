@@ -269,14 +269,16 @@ function portaCofre(R, P, luzes) {
 // ------------------------------------------------------------------ montagem
 export function construirCaverna(R) {
   const root = new Node('caverna');
+  const dentro = new Node('caverna_dentro'); root.add(dentro);
   const luzes = [];
   // casca, paredão e teto de pedra
-  const sh = new Node('casca'); sh.mesh = R.createMesh(casca(), { rough: 0.95, doubleSide: true }); root.add(sh);
-  const pd = new Node('paredao'); pd.mesh = R.createMesh(paredao(), { rough: 0.95, doubleSide: true }); root.add(pd);
-  const tb = new Node('tetoBoca'); tb.mesh = R.createMesh(tetoBoca(), { rough: 0.95 }); root.add(tb);
+  const sh = new Node('casca'); sh.mesh = R.createMesh(casca(), { rough: 0.95, doubleSide: true, castShadow: false }); dentro.add(sh);
+  const pd = new Node('paredao'); pd.mesh = R.createMesh(paredao(), { rough: 0.95, doubleSide: true, castShadow: false }); root.add(pd);
+  const tb = new Node('tetoBoca'); tb.mesh = R.createMesh(tetoBoca(), { rough: 0.95, castShadow: false }); root.add(tb);
   // escada, escoras do túnel, pedras e estalactites
-  const g = new Geo();
-  escada(g, luzes);
+  const ge = new Geo(); // escada e pilares (aparecem de longe)
+  escada(ge, luzes);
+  const g = new Geo(); // o resto fica lá dentro
   for (const u of [UF + 0.6, -7.5, -2.5, 2.2]) escora(g, u, 3.15, 4.35);
   // viga do arco da entrada
   madeira(g, W(UF - 0.1, FY + 4.6, -3.4), W(UF - 0.1, FY + 4.6, 3.4), 0.42, [0.3, 0.21, 0.13]);
@@ -309,7 +311,8 @@ export function construirCaverna(R) {
   for (const T of tochas) luzes.push({ pos: tocha(g, T.p, T.yaw), col: [2.6, 1.45, 0.55], range: 12, fogo: true });
   // braseiro no meio do salão
   { const p = W(CAV_SALAO.u - 1, FY, 0); g.put(cylinder(0.9, 0.6, 0.7, 16), [p[0], FY + 0.35, p[2]], [0, 0, 0], 1, [0.14, 0.12, 0.1], MAT.METAL); g.put(cylinder(0.25, 0.4, 0.9, 10), [p[0], FY - 0.1, p[2]], [0, 0, 0], 1, [0.1, 0.1, 0.1], MAT.METAL); for (let k = 0; k < 7; k++) { const a = k * 0.9; g.put(box(0.12, 0.12, 1.1), [p[0] + Math.cos(a) * 0.25, FY + 0.8, p[2] + Math.sin(a) * 0.25], [0.6, a, 0], 1, [0.25, 0.15, 0.08], MAT.MADEIRA); } luzes.push({ pos: [p[0], FY + 1.6, p[2]], col: [3.4, 1.7, 0.6], range: 18, fogo: true, braseiro: true }); }
-  const det = new Node('detalhes'); det.mesh = R.createMesh(g, { rough: 0.85 }); root.add(det);
+  const det = new Node('detalhes'); det.mesh = R.createMesh(g, { rough: 0.85 }); dentro.add(det);
+  const esc = new Node('escada'); esc.mesh = R.createMesh(ge, { rough: 0.85 }); root.add(esc);
   // chamas (malha emissiva única)
   const fg = new Geo();
   for (const L of luzes) if (L.fogo) { const p = L.pos; const s = L.braseiro ? 2.2 : 1; fg.put(lathe([[0.14 * s, 0], [0.12 * s, 0.12 * s], [0.07 * s, 0.3 * s], [0.0, 0.5 * s]], 10), [p[0], p[1] - (L.braseiro ? 0.75 : 0.2), p[2]], [0, 0, 0], 1, [1, 0.6, 0.2]); }
@@ -319,6 +322,6 @@ export function construirCaverna(R) {
   { const p = W(UF - 0.55, FY + ARCO_H + 1.05, 0); pl.at(p[0], p[1], p[2]).rot(0, YAW0 + Math.PI, 0); root.add(pl); }
   // portas
   const portas = CAV_PORTAS.map((P) => portaCofre(R, P, luzes));
-  for (const P of portas) root.add(P.root);
-  return { root, luzes, portas, chamas };
+  for (const P of portas) dentro.add(P.root);
+  return { root, dentro, luzes, portas, chamas, centro: W(4, FY, 0) };
 }

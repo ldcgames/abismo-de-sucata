@@ -153,7 +153,7 @@ class Game {
     this.terreno = buildTerrain(this.R, this.qual); this.scene.add(this.terreno);
     this.setLoading('Escavando a fenda abissal…'); await frame();
     this.shaft = buildShaft(this.R); this.scene.add(this.shaft);
-    this.scene.add(buildRocks(this.R)); this.scene.add(buildWrecks(this.R));
+    this.rochasNo = buildRocks(this.R); this.naufragios = buildWrecks(this.R); this.scene.add(this.rochasNo); this.scene.add(this.naufragios);
     this.setLoading('Plantando a floresta…'); await frame();
     this.veg = new Vegetation(this.R, this.qual); this.scene.add(this.veg.root);
     this.fauna = new Fauna(this.R, this.qual); this.scene.add(this.fauna.root);
@@ -224,6 +224,7 @@ class Game {
   codigoVisivel() { return this.streamer ? '•••••• (oculto)' : this.net.code; }
   aplicarConfig(c) {
     if (c.grafico) { const pg = presetGrafico(c.grafico); this.R.setGrafico({ pixelRatio: pg.pr(), msaa: pg.msaa, sombra: pg.sombra }); this.raioSombra = pg.raio || 45; this.R.resize(innerWidth, innerHeight); }
+    this.prBase = this.R.pixelRatio;
     this.R.canvas.style.filter = Math.abs(c.brilho - 1) > 0.01 ? `brightness(${c.brilho})` : '';
     this.audio.setVolumes(c.som, c.barulho);
     this.volumeVozes = c.vozes;
@@ -573,12 +574,26 @@ class Game {
   }
 
   // ------------------------------------------------------------ laço principal
+  // resolução dinâmica: quando o computador/celular não aguenta, a imagem baixa um pouco de resolução
+  // (até 60% da escolhida) em vez de travar; quando sobra folga, volta sozinha para a qualidade escolhida
+  resolucaoDinamica(real) {
+    if (!this.prBase || document.hidden || real > 0.5) return;
+    this.drAcc = (this.drAcc || 0) + real; this.drN = (this.drN || 0) + 1;
+    if (this.drAcc < 2) return;
+    const fps = this.drN / this.drAcc, cur = this.R.pixelRatio; this.drAcc = 0; this.drN = 0;
+    let novo = cur;
+    if (fps < 42 && cur > this.prBase * 0.6 + 1e-3) { novo = Math.max(this.prBase * 0.6, cur * 0.88); this.drSobe = 0; }
+    else if (fps > 55 && cur < this.prBase - 1e-3) { this.drSobe = (this.drSobe || 0) + 1; if (this.drSobe >= 3) { novo = Math.min(this.prBase, cur * 1.1); this.drSobe = 0; } }
+    else this.drSobe = 0;
+    if (Math.abs(novo - cur) > 1e-3) { this.R.pixelRatio = novo; this.R.resize(innerWidth, innerHeight); }
+  }
   loop(now) {
     const real = (now - this.last) / 1000;
     const dt = Math.min(0.05, real); this.last = now;
     this.t += dt;
     this.fpsAcc += real; this.fpsN++;
     if (this.fpsAcc > 1) { this.fps = Math.round(this.fpsN / this.fpsAcc); this.fpsAcc = 0; this.fpsN = 0; }
+    this.resolucaoDinamica(real);
     // ?semdesenho: modo de teste automatizado (simula sem desenhar; o renderizador por software é lento demais)
     try { this.update(dt, now); if (!SEM_DESENHO || !this.desenhouUmaVez) { this.draw(); this.desenhouUmaVez = true; } } catch (e) { console.error(e); if (!this.erroMostrado) { this.erroMostrado = true; this.ui.aviso('Erro interno: ' + e.message, 'ruim', 8000); } }
     this.input.endFrame();
@@ -1902,8 +1917,9 @@ class Game {
     if (this.gCav) {
       const lg = this.luzesGuardioes(this.cam.pos);
       if (lg.length) pts.unshift(...lg);
-      env.cav = { o: cavXZ(0, 0), d: CAV.d, fy: CAV.FY };
       const dentro = this.cavCameraDentro();
+      if (dentro || this.cavPertoCam()) env.cav = { o: cavXZ(0, 0), d: CAV.d, fy: CAV.FY }; // fora dali o shader nem calcula a caverna
+      if (dentro) env.shadowOff = true; // sem sol lá dentro: sombra do sol não faz diferença
       this.cavExpo = damp(this.cavExpo || 1, dentro ? 1.6 : 1, 1.5, this.dtQuadro || 0.016);
       env.expo *= this.cavExpo;
       if (dentro === 'caverna') { env.fogCol = [0.035, 0.03, 0.026]; env.fogDen = 0.006; }
@@ -1911,7 +1927,7 @@ class Game {
     }
     env.points = pts.slice(0, 10);
     const focus = this.me.modo === 'terra' || this.me.modo === 'nadando' ? this.me.pos : this.sub.pos;
-    env.shadowOn = this.cam.pos[1] > -2 && focus[1] > -10;
+    env.shadowOn = this.cam.pos[1] > -2 && focus[1] > -10 && !env.shadowOff;
     env.shadowCenter = [focus[0], Math.max(0, focus[1]), focus[2]];
     env.shadowRadius = this.raioSombra || 45;
     env.water = this.cam.pos[1] > -120 && this.cam.pos[1] < ARENA.y - 100;
@@ -1921,7 +1937,17 @@ class Game {
     for (const c of this.terreno.children) if (c.name !== 'terreno_interno') c.visible = !sub;
     this.terreno.children[0].visible = !fundo || this.cam.pos[1] > -400;
     for (const st of Object.values(this.stations)) st.root.visible = !!st.ativa && !fundo && Math.hypot(st.st.pad[0] - this.cam.pos[0], st.st.pad[1] - this.cam.pos[2]) < (sub ? 140 : 1e9);
-    this.itemsRoot.children.forEach((n) => { n.visible = Math.abs(n.pos[1] - this.cam.pos[1]) < 220; });
+    // itens (lixo, sucata): só os que estão perto o suficiente para serem vistos (cada um é uma chamada de desenho)
+    { const cp = this.cam.pos, longe = sub ? 120 : 95; this.itemsRoot.children.forEach((n) => { const dy = Math.abs(n.pos[1] - cp[1]); n.visible = dy < 220 && Math.hypot(n.pos[0] - cp[0], n.pos[2] - cp[2]) < longe + dy * 0.5; }); }
+    // na arena dos guardiões (bem no alto, fechada) o resto do mundo não aparece: nem desenha
+    const naArena = this.cam.pos[1] > ARENA.y - 100;
+    for (const n of [this.terreno, this.shaft, this.veg.root, this.fauna.root, this.statue.root, this.itemsRoot, this.rochasNo, this.naufragios]) n.visible = !naArena;
+    if (naArena) for (const st of Object.values(this.stations)) st.root.visible = false;
+    if (this.gCav) {
+      const dc = Math.hypot(this.gCav.centro[0] - this.cam.pos[0], this.gCav.centro[2] - this.cam.pos[2]);
+      this.gCav.root.visible = !naArena && dc < 260;
+      this.gCav.dentro.visible = dc < 70; // salão, túnel e portas: só de perto (de fora não dá para ver)
+    }
     // glifos da câmara pulsam
     this.R.render(this.scene, this.cam, env, { particles: this.particles });
     this.drawOverlay();

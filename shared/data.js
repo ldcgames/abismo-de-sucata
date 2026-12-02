@@ -31,7 +31,7 @@ export const SUCATA = {
   garrafa_pet:     { nome: 'Garrafa PET', kg: 0.05, L: 2, rar: 'comum', valor: 10, recicla: { borracha: 1 }, zona: null, peso: 0, terra: true },
   latinha:         { nome: 'Latinha de refrigerante', kg: 0.02, L: 0.5, rar: 'comum', valor: 8, recicla: { metal: 1 }, zona: null, peso: 0, terra: true },
   sacola:          { nome: 'Sacola plástica', kg: 0.01, L: 0.5, rar: 'comum', valor: 5, zona: null, peso: 0, terra: true },
-  saco_lixo:       { nome: 'Saco de lixo', kg: 2, L: 20, rar: 'comum', valor: 1000000, // TESTE: volta para 18 depois
+  saco_lixo:       { nome: 'Saco de lixo', kg: 2, L: 20, rar: 'comum', valor: 18,
                    recicla: { borracha: 1 }, zona: null, peso: 0, terra: true },
   vidro_quebrado:  { nome: 'Pote de vidro', kg: 0.3, L: 1, rar: 'comum', valor: 12, recicla: { vidro: 1 }, zona: null, peso: 0, terra: true },
   // itens especiais (só por contrato/evento)

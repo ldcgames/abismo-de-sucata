@@ -21,7 +21,8 @@
   - Prêmio S$ 700 / 1.500 / 2.500, dividido entre quem vence.
   - Peças da estátua: Fácil = tênis E, tênis D, perna E, perna D. Médio = mão E, mão D, braço E, braço D. Difícil = tronco (2 partes) e cabeça. Depois de ter as peças, só ganha o dinheiro.
   - As peças não ficam mais no fundo do lago. A placa da estátua diz "Conquiste batalhando com os bosses na caverna".
-- **Teste temporário:** o item "Saco de lixo" vale S$ 1.000.000 (voltar para 18).
+- O saco de lixo voltou a valer S$ 18 (o teste de S$ 1.000.000 acabou).
+- **Otimização:** resolução dinâmica (baixa até 60% se o FPS cair de 42 e volta sozinha), itens longe não são desenhados, interior da caverna só de perto, sem sombra do sol dentro da caverna/arena, o mundo some dentro da arena, peças pequenas com menos triângulos (550 → 209 chamadas de desenho e −26% de triângulos na estação).
 - **Testes:** `tests/e2e_mundo_aberto.mjs` (10) e `tests/e2e_guardioes.mjs` (12), mais 4 testes de regras dos guardiões.
 
 ## Novidades da v2.0: modo celular
