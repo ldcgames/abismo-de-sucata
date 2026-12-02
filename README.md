@@ -54,6 +54,23 @@ docker run -p 8080:8080 -v abismo-dados:/data abismo
 ### Opção D — Cliente no GitHub Pages + servidor em outro lugar
 O workflow `.github/workflows/pages.yml` publica o cliente no Pages. Crie a variável do repositório **`ABISMO_SERVIDOR`** (Settings → Secrets and variables → Actions → Variables) com o endereço do servidor (ex.: `https://abismo.onrender.com`). Sem essa variável, o Pages funciona só no modo solo. Também dá para passar o servidor na URL: `?servidor=https://…`.
 
+## Contas (nome, senha e e-mail)
+Quem abre o jogo entra com **nome da conta + senha** ou cria uma conta (nome de até 9 caracteres: letras, números, `.` e `_`; e-mail único).
+O progresso fica em cada conta. Quem já jogava naquele aparelho e cria a conta leva o progresso junto.
+
+**Código de verificação por e-mail** (cadastro, trocar senha, trocar nome). Sem e-mail configurado, a conta é criada sem
+código e a troca de senha/nome pede a senha atual. Para ligar o código, coloque no Render → *Environment*:
+
+| Plano do Render | Variáveis |
+|---|---|
+| **Grátis** (bloqueia SMTP) | `BREVO_API_KEY` (brevo.com → SMTP & API → API Keys) e `EMAIL_DE` = `DEEP LOOT <seu-remetente@...>` (remetente confirmado na Brevo) |
+| Pago | ou SMTP: `SMTP_HOST` (ex. `smtp.gmail.com`), `SMTP_PORT` (`465`), `SMTP_USER`, `SMTP_PASS` (no Gmail: senha de app), `EMAIL_DE` |
+
+Segurança: senhas com scrypt + sal, sessões por token (sair da conta / trocar a senha derruba as sessões), 5 senhas
+erradas = espera, limite por endereço, códigos de 6 números com validade de 15 min e 5 tentativas. No plano grátis os
+arquivos somem quando o servidor reinicia: cada aparelho guarda uma cópia **cifrada** da conta (com a variável `SEGREDO`)
+que devolve a conta ao servidor. Para guardar as contas de vez, use o disco persistente (ver `render.yaml`).
+
 ## 3. Subir para o GitHub
 
 ```bash

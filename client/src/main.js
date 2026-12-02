@@ -20,6 +20,8 @@ import { Novidades } from './game/novidades.js';
 import { Veiculos } from './game/veiculos.js';
 import { modeloVeiculo } from './entities/veiculos.js';
 import { SoloNet, OnlineNet, servidorDisponivel, serverUrl, carregarSolo, listarSalas } from './net/net.js';
+import { ContaCliente } from './net/conta.js';
+import { avatarSvg, AVATAR_NOMES } from './ui/avatares.js';
 import { CELULAR, iniciarCelular, telaCheia } from './ui/celular.js';
 import { Pausa, lerConfig, salvarConfig, presetGrafico, limparUrlSala } from './ui/pausa.js';
 import { subStats, varaStats, estaNaEstacao, cargaUso, multDinheiro } from '../shared/rules.js';
@@ -86,10 +88,12 @@ function setupMenu() {
   $('btEntrar').onclick = () => { const c = $('codigo').value.trim(); if (!c) { $('codigo').focus(); return; } iniciar(new OnlineNet({ nome: nome(), cor: corSel, code: c })); };
   $('codigo').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btEntrar').click(); });
   const st = $('srvStatus');
-  servidorDisponivel().then((ok) => {
-    if (ok) {
+  infoServidor().then((info) => {
+    if (info) {
       st.textContent = 'Servidor online: mundo aberto e salas privadas com até 5 jogadores.'; st.className = 'status ok';
-      if (sala) { abrirSalas(); $('codigo').value = sala.toUpperCase(); }
+      // contas: sem estar logado, o menu mostra a tela de entrar / criar conta (os testes automáticos jogam sem conta)
+      if (info.contas && !info.anonimo) setupConta(info, () => { if (sala) { abrirSalas(); $('codigo').value = sala.toUpperCase(); } });
+      else { $('nome').closest('label').hidden = false; if (sala) { abrirSalas(); $('codigo').value = sala.toUpperCase(); } } // sem contas (testes): nome livre como antes
     } else {
       st.textContent = 'Servidor do jogo não encontrado. Confira sua internet e recarregue a página.';
       st.className = 'status ruim';
@@ -97,6 +101,116 @@ function setupMenu() {
       if (sala) st.textContent += ' O link de convite precisa do servidor para funcionar.';
     }
   });
+}
+async function infoServidor() {
+  if (!(await servidorDisponivel())) return null;
+  try { const r = await fetch(serverUrl().replace(/^ws/, 'http') + '/saude'); return await r.json(); } catch { return null; }
+}
+
+// ====================================================================== CONTA (entrar, criar, perfil)
+const NOME_OK = /^[A-Za-z0-9._]*$/;
+const avisoNome = (v) => (!NOME_OK.test(v) ? 'Só é permitido letra, número, . e _' : v.length && v.length < 3 ? 'O nome precisa ter de 3 a 9 caracteres' : '');
+function setupConta(info, depoisDeEntrar) {
+  const conta = new ContaCliente();
+  const erro = (id, t) => { $(id).textContent = t || ''; };
+  const ocupado = (form, on) => { const b = $(form).querySelector('button[type=submit]'); b.disabled = on; b.dataset.txt ||= b.textContent; b.textContent = on ? 'Aguarde…' : b.dataset.txt; };
+  const tela = (qual) => {
+    for (const f of ['fLogin', 'fCadastro', 'fCodigo']) $(f).hidden = f !== qual;
+    $('contaTela').hidden = !qual; $('linhaJogador').hidden = !!qual; $('botoesJogar').hidden = !!qual; $('contaChip').hidden = !!qual;
+    if (qual) $('salasBox').hidden = true;
+    const foco = { fLogin: 'lgUsuario', fCadastro: 'cdUsuario', fCodigo: 'cgCodigo' }[qual]; if (foco) setTimeout(() => $(foco).focus(), 30);
+  };
+  const chip = (c) => { const ch = $('contaChip'); ch.querySelector('.av').innerHTML = avatarSvg(c.avatar); ch.querySelector('.nm').textContent = c.usuario; $('nome').value = c.usuario; };
+  const entrou = (c) => { chip(c); tela(null); depoisDeEntrar?.(); depoisDeEntrar = null; };
+  $('irCadastro').onclick = (e) => { e.preventDefault(); erro('cdErro'); tela('fCadastro'); };
+  $('irLogin').onclick = (e) => { e.preventDefault(); erro('lgErro'); tela('fLogin'); };
+  $('cgVoltar').onclick = (e) => { e.preventDefault(); tela('fCadastro'); };
+  $('cdUsuario').addEventListener('input', () => erro('cdUsuarioErro', avisoNome($('cdUsuario').value)));
+  $('fLogin').onsubmit = async (e) => {
+    e.preventDefault(); const u = $('lgUsuario').value.trim(), s = $('lgSenha').value;
+    if (!u || !s) return erro('lgErro', 'Digite o nome da conta e a senha');
+    ocupado('fLogin', true); const r = await conta.login(u, s); ocupado('fLogin', false);
+    if (r.erro) return erro('lgErro', r.erro);
+    $('lgSenha').value = ''; erro('lgErro'); entrou(r.conta);
+  };
+  let emailCad = '';
+  $('fCadastro').onsubmit = async (e) => {
+    e.preventDefault();
+    const u = $('cdUsuario').value.trim(), em = $('cdEmail').value.trim(), s = $('cdSenha').value, s2 = $('cdSenha2').value;
+    const av = avisoNome(u); if (av || !u) return erro('cdErro', av || 'Escolha um nome de usuário');
+    if (!em) return erro('cdErro', 'Digite seu e-mail');
+    if (s.length < 6) return erro('cdErro', 'A senha precisa ter pelo menos 6 caracteres');
+    if (s !== s2) return erro('cdErro', 'As senhas não são iguais');
+    ocupado('fCadastro', true); const r = await conta.cadastrar(u, em, s); ocupado('fCadastro', false);
+    if (r.erro) return erro('cdErro', r.erro);
+    erro('cdErro');
+    if (r.codigo) { emailCad = em; $('cgTexto').textContent = `Enviamos um código de 6 números para ${r.email}. Ele vale por 15 minutos (olhe também a caixa de spam).`; $('cgCodigo').value = ''; erro('cgErro'); tela('fCodigo'); return; }
+    $('cdSenha').value = $('cdSenha2').value = ''; entrou(r.conta);
+  };
+  $('fCodigo').onsubmit = async (e) => {
+    e.preventDefault(); const c = $('cgCodigo').value.trim(); if (!/^\d{6}$/.test(c)) return erro('cgErro', 'O código tem 6 números');
+    ocupado('fCodigo', true); const r = await conta.confirmar(emailCad, c); ocupado('fCodigo', false);
+    if (r.erro) return erro('cgErro', r.erro);
+    $('cdSenha').value = $('cdSenha2').value = ''; entrou(r.conta);
+  };
+  $('contaChip').onclick = () => painelConta(conta, info, chip, () => tela('fLogin'));
+  tela(null); $('botoesJogar').hidden = true; $('linhaJogador').hidden = true;
+  conta.estado().then((r) => { if (r.conta?.usuario) entrou(r.conta); else tela('fLogin'); }).catch(() => tela('fLogin'));
+}
+// painel da conta: foto, trocar senha, trocar nome, sair
+function painelConta(conta, info, chip, saiu) {
+  const c = conta.conta; if (!c) return;
+  const fundo = document.createElement('div'); fundo.className = 'confirmaFundo';
+  const fechar = () => { fundo.remove(); document.removeEventListener('keydown', tecla, true); };
+  const tecla = (e) => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); } };
+  const comCodigo = !!info.email;
+  const render = (modo = 'inicio', msg = '', ok = '') => {
+    const cc = conta.conta;
+    let corpo = '';
+    if (modo === 'inicio') corpo = `
+      <p class="nota">Escolha sua foto:</p>
+      <div class="av-grade">${Array.from({ length: 10 }, (_, i) => `<button class="av-op ${cc.avatar === i ? 'sel' : ''}" data-av="${i}" title="${AVATAR_NOMES[i]}">${avatarSvg(i)}</button>`).join('')}</div>
+      <div class="conta-acoes"><button data-m="senha">🔒 Trocar senha</button><button data-m="nome">✏️ Trocar nome</button><button class="perigo" data-m="sair">🚪 Sair da conta</button></div>`;
+    else if (modo === 'senha' || modo === 'nome') {
+      const novo = modo === 'senha'
+        ? `<label>Nova senha <input type="password" id="pcNova" maxlength="72" autocomplete="new-password"></label><label>Repita a nova senha <input type="password" id="pcNova2" maxlength="72" autocomplete="new-password"></label>`
+        : `<label>Novo nome de usuário <input id="pcNova" maxlength="9" spellcheck="false" value=""></label><p class="conta-erro" id="pcAviso"></p>`;
+      corpo = comCodigo
+        ? `<p class="nota">Para ${modo === 'senha' ? 'trocar a senha' : 'trocar o nome'}, enviamos um código para <b>${esc(cc.email || '')}</b>.</p>
+           <div class="conta-acoes"><button data-m="enviar_${modo}">📧 Enviar código</button></div>
+           <label>Código do e-mail <input id="pcCodigo" maxlength="6" inputmode="numeric" class="codigo-6"></label>${novo}`
+        : `<label>Senha atual <input type="password" id="pcAtual" maxlength="72" autocomplete="current-password"></label>${novo}`;
+      corpo += `<div class="conta-acoes"><button class="fraco" data-m="inicio">← Voltar</button><button data-m="salvar_${modo}">Salvar</button></div>`;
+    }
+    fundo.innerHTML = `<div class="confirmaCaixa conta-painel"><button class="fechar-x" data-m="fechar">✕</button>
+      <div class="conta-topo"><div class="av-grande">${avatarSvg(cc.avatar)}</div><div><b>${esc(cc.usuario)}</b><small>${esc(cc.email || '')}</small></div></div>
+      ${corpo}<p class="conta-erro">${esc(msg)}</p><p class="conta-ok">${esc(ok)}</p></div>`;
+    const novoNome = fundo.querySelector('#pcNova'); if (modo === 'nome' && novoNome) novoNome.addEventListener('input', () => { fundo.querySelector('#pcAviso').textContent = avisoNome(novoNome.value); });
+  };
+  fundo.onclick = async (e) => {
+    if (e.target === fundo) return fechar();
+    const av = e.target.closest('[data-av]'); if (av) { const r = await conta.avatar(+av.dataset.av); if (r.ok) { chip(r.conta); render('inicio', '', 'Foto trocada!'); } else render('inicio', r.erro); return; }
+    const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return;
+    const val = (id) => fundo.querySelector('#' + id)?.value || '';
+    if (m === 'fechar') return fechar();
+    if (m === 'inicio' || m === 'senha' || m === 'nome') return render(m);
+    if (m === 'sair') { fechar(); if (await confirmar('Tem certeza que quer sair da conta?', 'Sim', 'Não')) { await conta.sair(); saiu(); } return; }
+    if (m.startsWith('enviar_')) { const para = m.slice(7); const r = await conta.pedirCodigo(para); return render(para, r.erro || '', r.codigo ? `Código enviado para ${r.email}` : ''); }
+    if (m === 'salvar_senha') {
+      if (val('pcNova').length < 6) return render('senha', 'A senha precisa ter pelo menos 6 caracteres');
+      if (val('pcNova') !== val('pcNova2')) return render('senha', 'As senhas não são iguais');
+      const r = await conta.trocarSenha(val('pcNova'), val('pcCodigo'), val('pcAtual'));
+      return r.ok ? render('inicio', '', 'Senha trocada! Os outros aparelhos vão precisar entrar de novo.') : render('senha', r.erro);
+    }
+    if (m === 'salvar_nome') {
+      const n = val('pcNova').trim(), a = avisoNome(n); if (a || !n) return render('nome', a || 'Digite o novo nome');
+      const r = await conta.trocarNome(n, val('pcCodigo'), val('pcAtual'));
+      if (r.ok) { chip(r.conta); return render('inicio', '', 'Nome trocado!'); }
+      return render('nome', r.erro);
+    }
+  };
+  document.addEventListener('keydown', tecla, true);
+  render(); document.body.appendChild(fundo);
 }
 // caixinha de confirmação (Sim / Não) por cima do menu; devolve true se clicou em Sim
 function confirmar(html, sim = 'Sim', nao = 'Não', perigo = false) {

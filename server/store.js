@@ -68,7 +68,8 @@ export class Store {
       rec.conta.salas ||= [];
       this.contas.set(id, rec);
     }
-    if (rec.tokenHash !== Store.hash(token)) return null;
+    const h = Store.hash(token);
+    if (!token || (rec.tokenHash !== h && !(rec.sessoes || []).includes(h))) return null; // token antigo ou sessão de login
     return rec.conta;
   }
   // a conta existe (na memória ou em disco)?
@@ -84,7 +85,7 @@ export class Store {
     return conta;
   }
   async contaRec(id) { if (!(await this.existeConta(id))) return null; if (!this.contas.has(id)) await this.carregarConta(id, ''); return this.contas.get(id) || null; }
-  salvarConta(id) { return this.gravar(this.fConta(id), () => { const r = this.contas.get(id); return r && { tokenHash: r.tokenHash, conta: r.conta }; }); }
+  salvarConta(id) { return this.gravar(this.fConta(id), () => { const r = this.contas.get(id); return r && { tokenHash: r.tokenHash, sessoes: r.sessoes || [], conta: r.conta }; }); }
 
   // ---------- salas ----------
   async novoCodigo() {

@@ -16,9 +16,11 @@
 
 <!-- ======================= MENU INICIAL ======================= -->
 <section id="menu">
-  <div class="menu-versao">v3.6 · © LDC Studio</div>
+  <button id="contaChip" class="conta-chip" hidden title="Sua conta"><span class="av"></span><b class="nm"></b><small>▾</small></button>
+  <div class="menu-versao">v3.7 · © LDC Studio</div>
   <aside class="menu-novidades" aria-label="Novidades">
     <h2>NOVIDADES</h2>
+    <div class="nov"><span class="ic">👤</span><div><b>Contas com senha</b><small>Entre de qualquer aparelho, escolha sua foto</small></div></div>
     <div class="nov"><span class="ic">🏆</span><div><b>Ranking do mundo aberto</b><small>TOP DINHEIRO e CAÇADORES DE CHEFÕES na sua base</small></div></div>
     <div class="nov"><span class="ic">🗿</span><div><b>Sua estátua na sua base</b><small>Ao lado do tanque, o multiplicador é só seu</small></div></div>
     <div class="nov"><span class="ic">🚁</span><div><b>Helicóptero ajustado</b><small>Ré no S, limite de altura e dos morros, afunda na água</small></div></div>
@@ -28,11 +30,41 @@
     <div class="ldc-marca"><img src="ldc-logo.jpg" alt="LDC Studio" width="96" height="96"><span><b>LDC</b> STUDIO APRESENTA</span></div>
     <h1 class="logoJogo"><img src="deeploot-logo.png" alt="DEEP LOOT" width="900" height="267"></h1>
     <p class="sub">Recupere sucata, pesque, melhore seu submarino, enfrente os guardiões da caverna e desça até o fundo do lago — no mundo aberto ou numa sala com seus amigos.</p>
-    <div class="linha">
-      <label>Seu nome <input id="nome" maxlength="18" placeholder="Explorador"></label>
+    <!-- conta: entrar / criar conta / código do e-mail -->
+    <div id="contaTela" class="conta-tela" hidden>
+      <form id="fLogin" autocomplete="on">
+        <h3>Entrar</h3>
+        <label>Nome da conta <input id="lgUsuario" maxlength="9" autocomplete="username" spellcheck="false"></label>
+        <label>Senha <input id="lgSenha" type="password" maxlength="72" autocomplete="current-password"></label>
+        <p class="conta-erro" id="lgErro"></p>
+        <button type="submit" class="grande jogar">Entrar</button>
+        <p class="conta-troca">Não tem conta? <a href="#" id="irCadastro">Criar conta</a></p>
+      </form>
+      <form id="fCadastro" hidden autocomplete="on">
+        <h3>Criar conta</h3>
+        <label>Nome de usuário <input id="cdUsuario" maxlength="9" autocomplete="username" spellcheck="false" placeholder="até 9 caracteres"></label>
+        <p class="conta-erro" id="cdUsuarioErro"></p>
+        <label>E-mail <input id="cdEmail" type="email" maxlength="120" autocomplete="email"></label>
+        <label>Senha <input id="cdSenha" type="password" maxlength="72" autocomplete="new-password" placeholder="pelo menos 6 caracteres"></label>
+        <label>Repita a senha <input id="cdSenha2" type="password" maxlength="72" autocomplete="new-password"></label>
+        <p class="conta-erro" id="cdErro"></p>
+        <button type="submit" class="grande jogar">Criar conta</button>
+        <p class="conta-troca">Já tem conta? <a href="#" id="irLogin">Entrar</a></p>
+      </form>
+      <form id="fCodigo" hidden>
+        <h3>Confirme seu e-mail</h3>
+        <p class="nota" id="cgTexto">Enviamos um código de 6 números para o seu e-mail.</p>
+        <label>Código <input id="cgCodigo" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="codigo-6"></label>
+        <p class="conta-erro" id="cgErro"></p>
+        <button type="submit" class="grande jogar">Confirmar</button>
+        <p class="conta-troca"><a href="#" id="cgVoltar">← Voltar</a></p>
+      </form>
+    </div>
+    <div class="linha" id="linhaJogador">
+      <label hidden>Seu nome <input id="nome" maxlength="18" placeholder="Explorador"></label>
       <div class="cores" id="cores" aria-label="Cor do jogador"></div>
     </div>
-    <div class="botoes">
+    <div class="botoes" id="botoesJogar">
       <button id="btMundo" class="grande jogar"><span class="ic">🌎</span><span><b>MUNDO ABERTO</b><small>Jogue com todo mundo — entra num servidor com vaga</small></span></button>
       <button id="btSalas" class="grande amigos"><span class="ic">👥</span><span><b>SALA PRIVADA</b><small>Só você e seus amigos, com o código da sala</small></span></button>
       <button id="btSolo" class="grande" hidden>▶ Jogar sozinho</button>

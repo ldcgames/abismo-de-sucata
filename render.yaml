@@ -17,6 +17,11 @@ services:
         value: "20"
       - key: SEGREDO           # assina as cópias das salas guardadas nos aparelhos (o Render gera sozinho)
         generateValue: true
+      # código de verificação por e-mail das contas (o plano grátis bloqueia SMTP: use a API da Brevo)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: EMAIL_DE           # ex.: DEEP LOOT <deeploot.jogo@gmail.com> (remetente confirmado na Brevo)
+        sync: false
     # disk:
     #   name: perfis
     #   mountPath: /var/data

@@ -156,7 +156,8 @@ export class OnlineNet extends Emitter {
     ws.onopen = () => {
       this.tentativas = 0;
       const c = this.cred();
-      this.enviar(({ t: 'ola', v: 1, id: c?.id, token: c?.token, nome: this.nome, cor: this.cor }));
+      let copiaConta = null; try { copiaConta = c?.usuario ? JSON.parse(localStorage.getItem('deeploot_copia_conta_' + this.url) || '{}')[c.usuario.toLowerCase()] || null : null; } catch { /* */ }
+      this.enviar(({ t: 'ola', v: 1, id: c?.id, token: c?.token, nome: this.nome, cor: this.cor, copiaConta }));
     };
     ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } this.recv(m); };
     ws.onclose = () => {
@@ -172,7 +173,7 @@ export class OnlineNet extends Emitter {
   recv(m) {
     switch (m.t) {
       case 'bemvindo':
-        localStorage.setItem(this.credKey, JSON.stringify({ id: m.id, token: m.token }));
+        localStorage.setItem(this.credKey, JSON.stringify({ id: m.id, token: m.token, usuario: m.conta?.usuario || undefined }));
         if (this.ws?.readyState === 1) restaurarFaltando(this.ws, this.url, m.salas); // o servidor processa em ordem: restaura antes de entrar
         if (this.publico) { let copia = null, ranking = null; try { copia = JSON.parse(localStorage.getItem('deeploot_copia_publico_' + this.url) || 'null'); ranking = JSON.parse(localStorage.getItem('deeploot_copia_ranking_' + this.url) || 'null'); } catch { /* */ } this.enviar({ t: 'entrar_publico', pref: this.slot || this.pref, copia, ranking }); }
         else if (this.slot && this.code) this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.slot }));
@@ -190,7 +191,9 @@ export class OnlineNet extends Emitter {
         for (const [req, p] of this.pend) this.enviar(({ t: 'acao', req, a: p.a }));
         break;
       }
+      case 'copia_conta': try { const k = 'deeploot_copia_conta_' + this.url, mm = JSON.parse(localStorage.getItem(k) || '{}'), c = this.cred(); if (c?.usuario) { mm[c.usuario.toLowerCase()] = m.copia; localStorage.setItem(k, JSON.stringify(mm)); } } catch { /* */ } break;
       case 'erro':
+        if (m.codigo === 'login') { this.fechado = true; try { this.ws.close(); } catch { /* */ } location.href = location.pathname; return; } // sessão acabou: volta para a tela de entrar
         if (this.primeiro) { const p = this.primeiro; this.primeiro = null; this.fechado = true; this.ws.close(); p.reject(new Error(m.msg)); }
         else this.emit('erro', m.msg);
         break;
@@ -239,7 +242,7 @@ export function listarSalas({ nome, cor, esquecer, excluir } = {}) {
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.t === 'bemvindo') {
-        localStorage.setItem(credKey, JSON.stringify({ id: m.id, token: m.token }));
+        localStorage.setItem(credKey, JSON.stringify({ id: m.id, token: m.token, usuario: m.conta?.usuario || undefined }));
         if (esquecer) { apagarCopia(url, esquecer); ws.send(JSON.stringify({ t: 'esquecer_sala', code: esquecer })); return; }
         if (excluir) { apagarCopia(url, excluir); ws.send(JSON.stringify({ t: 'excluir_sala', code: excluir })); return; }
         // o servidor acordou sem alguma sala: devolve a cópia deste aparelho e pede a lista de novo
@@ -247,7 +250,7 @@ export function listarSalas({ nome, cor, esquecer, excluir } = {}) {
         clearTimeout(t); ws.close(); resolve(m.salas || []);
       } else if (m.t === 'restaurada' && m.excluida) { apagarCopia(url, m.code); // o líder excluiu: esquece a cópia deste aparelho
       } else if (m.t === 'salas') { clearTimeout(t); ws.close(); resolve(m.salas); }
-      else if (m.t === 'erro') { clearTimeout(t); ws.close(); reject(new Error(m.msg)); }
+      else if (m.t === 'erro') { clearTimeout(t); ws.close(); if (m.codigo === 'login') { location.href = location.pathname; return; } reject(new Error(m.msg)); }
     };
   });
 }

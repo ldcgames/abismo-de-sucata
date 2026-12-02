@@ -59,7 +59,7 @@ test('HTTP serve o cliente e a rota de saúde', async () => {
 });
 
 function subir(env = {}) {
-  const pr = spawn(process.execPath, ['server/server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const pr = spawn(process.execPath, ['server/server.js'], { env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, CONTAS_ANONIMAS: '1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   return new Promise((r) => pr.stdout.on('data', (d) => { if (String(d).includes('servidor em')) r(pr); }));
 }
 async function ola(c, extra) { c.send({ t: 'ola', v: 1, ...extra }); return c.wait((m) => m.t === 'bemvindo'); }

@@ -14,6 +14,7 @@ import { progresso, migrateProfile } from '../shared/rules.js';
 import { CORES_JOGADOR } from '../shared/data.js';
 import { testeCair } from '../shared/bosses.js';
 import { Ranking } from './ranking.js';
+import { Contas } from './contas.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..');
@@ -25,6 +26,9 @@ const SEGREDO = process.env.SEGREDO || '';
 
 const store = new Store(DATA_DIR);
 const ranking = new Ranking(DATA_DIR, SEGREDO); // TOP DINHEIRO e CAÇADORES DE CHEFÕES (mundo aberto, todos os servidores)
+const contas = new Contas(store, SEGREDO, { teste: process.env.ABISMO_TESTE === '1' || process.env.CONTAS_CODIGO_TESTE === '1' });
+// jogar sem conta (só nos testes automáticos): em produção é preciso entrar com nome e senha
+const ANONIMO = process.env.ABISMO_TESTE === '1' || process.env.CONTAS_ANONIMAS === '1';
 const rooms = new Map(); // salas abertas agora: code -> { room, clients:Set, vaziaDesde, meta }
 const MAX_SALAS_POR_CONTA = 12;
 // ---------- mundo aberto: servidores públicos (como no Roblox) ----------
@@ -51,7 +55,7 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     // o jogo mudou de nome: o endereço antigo (Abismo de Sucata) foi desativado
     if (ANTIGO.test(req.headers.host || '') && url.pathname !== '/saude') { res.writeHead(410, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(PAGINA_ANTIGA); }
-    if (url.pathname === '/saude') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, salas: rooms.size, proto: PROTO })); }
+    if (url.pathname === '/saude') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, salas: rooms.size, proto: PROTO, contas: true, anonimo: ANONIMO, email: contas.comCodigo })); }
     let rel = decodeURIComponent(url.pathname);
     if (rel === '/' || rel === '') rel = '/client/index.html';
     else if (!rel.startsWith('/client/') && !rel.startsWith('/shared/')) rel = '/client' + rel;
@@ -215,6 +219,7 @@ wss.on('connection', (ws, req) => {
   if (ANTIGO.test(req.headers.host || '')) { try { ws.close(4410, 'Link desativado'); } catch { /* */ } return; }
   if (ORIGENS.length && !ORIGENS.includes(req.headers.origin)) { ws.close(1008, 'origem'); return; }
   ws.ok = false; ws.balde = 60; ws.ultimoBalde = Date.now(); ws.vivo = true;
+  ws.ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim(); // o último é o que o proxy do Render viu (o cliente não consegue falsificar)
   ws.on('pong', () => { ws.vivo = true; });
   ws.on('message', async (buf) => {
     // limite de taxa simples (balde de fichas)
@@ -230,11 +235,47 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => { if (ws.entry) sairDaSala(ws, false); });
 });
 
+const tentIp = new Map(); // ip -> tentativas de cadastro/login no último minuto
+setInterval(() => { const a = Date.now(); for (const [k, v] of tentIp) if (a - v.desde > 120_000) tentIp.delete(k); }, 60_000);
+// respostas das telas de conta (cadastro, login, perfil)
+function contaRes(ws, m, r) { send(ws, { t: 'conta_res', req: m.req, ...r }); }
+async function logado(ws, m, r) {
+  if (r.ok) { const rec = await store.contaRec(r.id); const cp = contas.copia(rec); if (cp) send(ws, { t: 'copia_conta', copia: cp }); }
+  contaRes(ws, m, r);
+}
 async function handle(ws, m) {
+  if (m.t === 'teste_codigo') { if (process.env.ABISMO_TESTE === '1' || process.env.CONTAS_CODIGO_TESTE === '1') send(ws, { t: 'teste_codigo', codigo: contas.ultimoCodigo }); return; }
+  // ---------- contas (antes de entrar) ----------
+  if (m.t === 'cadastro' || m.t === 'cadastro_confirmar' || m.t === 'login') {
+    ws.tentConta = (ws.tentConta || 0) + 1; if (ws.tentConta > 40) return contaRes(ws, m, { erro: 'Muitas tentativas. Recarregue a página.' });
+    // por endereço também (abrir várias conexões não ajuda a chutar senhas)
+    { const agora = Date.now(), t = tentIp.get(ws.ip) || { n: 0, desde: agora }; if (agora - t.desde > 60_000) { t.n = 0; t.desde = agora; } t.n++; tentIp.set(ws.ip, t); if (t.n > 30) return contaRes(ws, m, { erro: 'Muitas tentativas. Espere um minuto.' }); }
+    if (m.v !== PROTO) return contaRes(ws, m, { erro: 'Versão do jogo diferente do servidor. Recarregue a página.' });
+    try {
+      if (m.t === 'cadastro') return logado(ws, m, await contas.cadastrar({ usuario: m.usuario, email: m.email, senha: m.senha, herdar: m.herdar }));
+      if (m.t === 'cadastro_confirmar') return logado(ws, m, await contas.confirmarCadastro(m));
+      return logado(ws, m, await contas.login(m));
+    } catch (e) { console.error('[contas]', e.message); return contaRes(ws, m, { erro: /Espere/.test(e.message) ? e.message : 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.' }); }
+  }
   if (m.t === 'ola') {
     if (m.v !== PROTO) return send(ws, { t: 'erro', msg: 'Versão do jogo diferente do servidor. Recarregue a página.' });
     let conta = null, id = m.id, token = m.token;
     if (typeof id === 'string' && typeof token === 'string') { try { conta = await store.carregarConta(id, token); } catch { conta = null; } }
+    // conta com senha que o servidor esqueceu (reiniciou sem disco): volta pela cópia cifrada do aparelho
+    if (!conta && typeof m.copiaConta === 'string' && typeof id === 'string' && typeof token === 'string' && (await contas.restaurar(m.copiaConta))) { try { conta = await store.carregarConta(id, token); } catch { conta = null; } }
+    if (conta?.usuario) {
+      // conta de verdade: o nome é o de usuário (não dá para trocar por aqui)
+      const cor = Number.isInteger(m.cor) && m.cor >= 0 && m.cor < CORES_JOGADOR.length ? m.cor : null;
+      if (cor !== null) conta.cor = cor;
+      ws.conta = conta; ws.ok = true; ws.token = token; store.salvarConta(id);
+      const cp = contas.copia(await store.contaRec(id)); if (cp) send(ws, { t: 'copia_conta', copia: cp });
+      return send(ws, { t: 'bemvindo', id, token, conta: { nome: conta.nome, cor: conta.cor, ...contas.publica(conta) }, salas: m.soConta ? [] : await listaSalas(conta) });
+    }
+    if (!ANONIMO) {
+      // sem conta (ou conta antiga sem senha): o menu mostra a tela de entrar/criar conta
+      if (m.soConta) return send(ws, { t: 'bemvindo', semConta: true });
+      return send(ws, { t: 'erro', msg: 'Entre na sua conta para jogar', codigo: 'login' });
+    }
     const nome = typeof m.nome === 'string' && m.nome.trim() ? m.nome.trim().slice(0, 18) : null;
     const cor = Number.isInteger(m.cor) && m.cor >= 0 && m.cor < CORES_JOGADOR.length ? m.cor : null;
     // servidor acordou sem os arquivos (plano grátis): a conta volta com o mesmo id e o mesmo token
@@ -247,6 +288,17 @@ async function handle(ws, m) {
     return send(ws, { t: 'bemvindo', id, token, conta: { nome: conta.nome, cor: conta.cor }, salas: await listaSalas(conta) });
   }
   if (!ws.ok) return send(ws, { t: 'erro', msg: 'Faça login primeiro' });
+  if (m.t.startsWith('conta_') || m.t === 'sair_conta') {
+    if (!ws.conta.usuario) return contaRes(ws, m, { erro: 'Entre na sua conta' });
+    try {
+      if (m.t === 'conta_avatar') return contaRes(ws, m, await contas.avatar(ws.conta, m.avatar));
+      if (m.t === 'conta_codigo') return contaRes(ws, m, await contas.pedirCodigo(ws.conta, m.para === 'nome' ? 'nome' : 'senha'));
+      if (m.t === 'conta_senha') return contaRes(ws, m, await contas.trocarSenha(ws.conta, m, ws.token));
+      if (m.t === 'conta_nome') return contaRes(ws, m, await contas.trocarNome(ws.conta, m));
+      if (m.t === 'sair_conta') { await contas.sair(ws.conta.id, ws.token); return contaRes(ws, m, { ok: true }); }
+    } catch (e) { console.error('[contas]', e.message); return contaRes(ws, m, { erro: /Espere/.test(e.message) ? e.message : 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.' }); }
+    return;
+  }
   switch (m.t) {
     case 'minhas_salas': return send(ws, { t: 'salas', salas: await listaSalas(ws.conta) });
     case 'criar_sala': {

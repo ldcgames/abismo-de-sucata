@@ -414,3 +414,34 @@ table.rank tr.eu td { background: rgba(255, 214, 90, 0.22); color: #ffe9a3; }
 .pausa-box .sair-conf { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(190, 60, 50, 0.16); border: 1px solid rgba(230, 110, 90, 0.5); }
 .pausa-box .sair-conf p { margin: 0 0 8px; }
 .pausa-box button.perigo { background: #b8443a; color: #fff; }
+
+/* ======================= CONTA ======================= */
+.conta-tela { max-width: 420px; margin: 10px auto 4px; text-align: left; }
+.conta-tela h3 { margin: 4px 0 10px; font-size: 1.25em; color: #f2c94c; text-align: center; }
+.conta-tela label, .conta-painel label { display: block; margin: 8px 0 2px; font-size: .9em; color: #b9d3dc; }
+.conta-tela input, .conta-painel input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(5,20,30,.75); color: #f3ead2; font-size: 1em; }
+.conta-tela input:focus, .conta-painel input:focus { outline: 2px solid #f2c94c; border-color: transparent; }
+.conta-tela button.grande { width: 100%; margin-top: 10px; justify-content: center; }
+.conta-erro { color: #ff6b5e; font-size: .88em; min-height: 1.1em; margin: 4px 0 0; }
+.conta-ok { color: #7ee08a; font-size: .88em; margin: 2px 0 0; }
+.conta-troca { text-align: center; margin: 10px 0 0; color: #b9d3dc; }
+.conta-troca a { color: #f2c94c; font-weight: 700; }
+input.codigo-6 { letter-spacing: .5em; font-size: 1.4em !important; text-align: center; font-weight: 800; }
+.conta-chip { position: absolute; top: 14px; left: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border-radius: 40px; background: rgba(4, 18, 28, .82); border: 1px solid rgba(242, 201, 76, .55); color: #f3ead2; cursor: pointer; font: inherit; }
+.conta-chip:hover { background: rgba(10, 36, 52, .92); }
+.conta-chip .av { width: 42px; height: 42px; display: block; }
+.conta-chip .nm { font-size: 1.05em; }
+.conta-chip small { opacity: .7; }
+.avatar-svg { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.conta-painel { position: relative; max-width: 460px; text-align: left; }
+.conta-topo { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.conta-topo b { display: block; font-size: 1.35em; color: #f2c94c; }
+.conta-topo small { color: #9fb8c2; }
+.av-grande { width: 74px; height: 74px; flex: none; }
+.av-grade { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 6px 0 12px; }
+.av-op { padding: 3px; border-radius: 50%; border: 2px solid transparent; background: rgba(255,255,255,.05); cursor: pointer; aspect-ratio: 1; }
+.av-op:hover { border-color: rgba(242,201,76,.6); }
+.av-op.sel { border-color: #f2c94c; box-shadow: 0 0 0 2px rgba(242,201,76,.35); }
+.conta-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.conta-acoes button { flex: 1; min-width: 120px; }
+.fechar-x { position: absolute; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; padding: 0; }
