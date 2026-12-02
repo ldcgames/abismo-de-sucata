@@ -25,6 +25,17 @@ function decodificar() {
   for (let k = 0; k < nv * 3; k++) { p[k] = Pi[k] / 4096; n[k] = Nq[k] / 127; }
   for (let k = 0; k < nv; k++) { u[k * 4] = UVq[k * 2] / 65535; u[k * 4 + 1] = UVq[k * 2 + 1] / 65535; }
   for (let k = 0; k < nv * 4; k++) { j[k] = Jq[k]; w[k] = Wq[k] / 255; }
+  // bunda e alto da coxa seguem o quadril (junto com a boia): antes, correndo, a coxa puxava a bunda para trás e abria
+  // um vão transparente entre a calça e a boia. O peso da coxa passa aos poucos para o quadril acima de y = 0,33.
+  for (let v = 0; v < nv; v++) {
+    const y = p[v * 3 + 1], f = Math.min(1, Math.max(0, (y - 0.33) / 0.16));
+    if (f <= 0) continue;
+    let mover = 0, iHips = -1;
+    for (let q = 0; q < 4; q++) { const b = j[v * 4 + q]; if (b === 0) iHips = q; if (b === 11 || b === 14) { const m = w[v * 4 + q] * f; w[v * 4 + q] -= m; mover += m; } }
+    if (!mover) continue;
+    if (iHips < 0) { let menor = 0; for (let q = 1; q < 4; q++) if (w[v * 4 + q] < w[v * 4 + menor]) menor = q; iHips = menor; mover += w[v * 4 + iHips]; j[v * 4 + iHips] = 0; w[v * 4 + iHips] = 0; }
+    w[v * 4 + iHips] += mover;
+  }
   geoCache = { p, n, u, c, j, w, i: Iq, bounds: () => ({ center: [0, 0.8, 0], radius: 1.4 }) };
   return geoCache;
 }

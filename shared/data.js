@@ -52,7 +52,8 @@ export const PEIXARIA = { minKg: 0, mult: 2, tudoS: 10 }; // qualquer peixe cort
 export const RESTAURO_TUDO_S = 10;
 export function valorItem(it) { const t = SUCATA[it.tipo]; return (t?.valor || 0) * (it.rest ? RESTAURO_MULT : 1); }
 export function nomeItem(it) { return SUCATA[it.tipo].nome + (it.rest ? ' (restaurado)' : ''); }
-export function valorPeixeItem(f) { return valorPeixe(f.esp, f.cm) * (f.cortado ? PEIXARIA.mult : 1); }
+export const MESA_PEIXE = { mult: 3, tudoS: 10 }; // mesa de restauro de peixe: o peixe restaurado vale o triplo
+export function valorPeixeItem(f) { return valorPeixe(f.esp, f.cm) * (f.rest ? MESA_PEIXE.mult : f.cortado ? PEIXARIA.mult : 1); }
 export const RESTAURO = {
   radio_ok: { dinheiro: 20, comps: { eletronica: 1 }, s: 3 },
   ferramentas_ok: { dinheiro: 25, comps: { metal: 1 }, s: 3 },
@@ -231,9 +232,11 @@ export const VEICULOS = {
   carro:       { nome: 'Carro', preco: 10000, lugares: 4, vmax: 16, acel: 7, giro: 2.0, comp: 4.2, larg: 1.8, alt: 1.45, funcao: 'Só para andar. Cabem 4 pessoas.' },
   som:         { nome: 'Carro de som', preco: 15000, lugares: 2, vmax: 18, acel: 7, giro: 1.9, comp: 4.6, larg: 1.85, alt: 1.6, voz: 4, funcao: 'Picape com caixas de som: quem dirige fala com alcance 4× maior (todo mundo escuta). Cabem 2 pessoas.' },
   caminhonete: { nome: 'Caminhonete', preco: 20000, lugares: 5, vmax: 20, acel: 7.5, giro: 1.8, comp: 5.3, larg: 2.0, alt: 1.9, funcao: 'Só para andar. Cabem 5 pessoas.' },
+  motoesp:     { nome: 'Moto esportiva', preco: 25000, lugares: 2, vmax: 27.8, acel: 11, giro: 2.5, comp: 2.1, larg: 0.8, alt: 1.2, funcao: 'Carenada, chega a 100 km/h. Cabem 2 pessoas.' },
   esportivo:   { nome: 'Superesportivo', preco: 30000, lugares: 2, vmax: 32, acel: 12, giro: 2.1, comp: 4.5, larg: 2.0, alt: 1.15, funcao: 'O mais rápido de todos. Cabem 2 pessoas.' },
+  heli:        { nome: 'Helicóptero', preco: 55000, lugares: 4, vmax: 30, acel: 7, giro: 1.4, comp: 7.4, larg: 2.0, alt: 3.2, voa: true, funcao: 'Voa! Espaço sobe, Shift desce, W/S frente e ré, A/D gira. Cabem 4 pessoas.' },
 };
-export const VEIC_ORDEM = ['patinete', 'moto', 'carro', 'som', 'caminhonete', 'esportivo'];
+export const VEIC_ORDEM = ['patinete', 'moto', 'carro', 'som', 'caminhonete', 'motoesp', 'esportivo', 'heli'];
 // corrida de carro: uma volta em volta do lago passando pelos checkpoints. Quem vence ganha 500; os outros dividem 500.
 export const CORRIDA_CARRO = { checkpoints: 8, premio: 500, largadaMs: 5000, limiteMs: 6 * 60e3, raioCheck: 9, minDinheiro: 500 };
 export function divisaoCorridaCarro(n) {
@@ -254,6 +257,7 @@ export const ESTACAO = {
   reciclador: { nome: 'Recicladora', custo: { dinheiro: 200, comps: {} }, desc: 'Transforma sucata em componentes.', oculto: true }, // saiu da loja (componentes não são mais usados)
   restauro:   { nome: 'Bancada de restauro', custo: { dinheiro: 1000, comps: {} }, desc: 'Restaura de graça qualquer item (lixo, sucata do fundo) direto do submarino: o item restaurado vende pelo dobro.' },
   peixaria:   { nome: 'Bancada de peixe', custo: { dinheiro: 2000, comps: {} }, desc: 'Qualquer peixe: coloque na tábua (E), corte (I) e pegue (I), ou corte todos os da mochila de uma vez (E, 10 s). O peixe cortado vende pelo dobro.' },
+  mesaPeixe:  { nome: 'Mesa de Restauro de Peixe', custo: { dinheiro: 100000, comps: {} }, desc: 'Mesa de restauro top para peixes: restaura todos os peixes da mão e da mochila de uma vez (E, 10 s). O peixe restaurado vende pelo TRIPLO.' },
   iluminacao: { nome: 'Iluminação da estação', custo: { dinheiro: 150, comps: {} }, desc: 'Postes e luzes no cais.' },
   carregador: { nome: 'Carregador rápido', custo: { dinheiro: 800, comps: {} }, desc: 'Recarrega a bateria 3× mais rápido no cais.' },
   decoracao:  { nome: 'Decoração (bandeiras e plantas)', custo: { dinheiro: 120, comps: {} }, desc: 'Deixa a estação com a sua cara.' },

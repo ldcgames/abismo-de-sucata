@@ -16,6 +16,7 @@
 
 <!-- ======================= MENU INICIAL ======================= -->
 <section id="menu">
+  <div class="menu-versao">v3.1 · LDC Studio</div>
   <div class="menu-box">
     <div class="ldc-marca"><img src="ldc-logo.jpg" alt="LDC Studio" width="96" height="96"><span><b>LDC</b> STUDIO APRESENTA</span></div>
     <h1 class="logoJogo"><img src="deeploot-logo.png" alt="DEEP LOOT" width="900" height="267"></h1>
@@ -25,8 +26,8 @@
       <div class="cores" id="cores" aria-label="Cor do jogador"></div>
     </div>
     <div class="botoes">
-      <button id="btMundo" class="grande">🌎 Mundo aberto — jogar com todo mundo</button>
-      <button id="btSalas" class="grande">👥 Sala privada com amigos</button>
+      <button id="btMundo" class="grande jogar"><span class="ic">🌎</span><span><b>MUNDO ABERTO</b><small>Jogue com todo mundo — entra num servidor com vaga</small></span></button>
+      <button id="btSalas" class="grande amigos"><span class="ic">👥</span><span><b>SALA PRIVADA</b><small>Só você e seus amigos, com o código da sala</small></span></button>
       <button id="btSolo" class="grande" hidden>▶ Jogar sozinho</button>
     </div>
     <div id="salasBox" hidden>
@@ -105,5 +106,6 @@
 
 
 <script type="module" src="src/main.js"></script>
+<script type="module" src="src/ui/menuFundo.js"></script>
 </body>
 </html>

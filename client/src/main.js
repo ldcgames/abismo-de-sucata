@@ -25,7 +25,7 @@ import { CELULAR, iniciarCelular, telaCheia } from './ui/celular.js';
 import { Pausa, lerConfig, salvarConfig, presetGrafico, limparUrlSala } from './ui/pausa.js';
 import { subStats, varaStats, estaNaEstacao, cargaUso, multDinheiro } from '../shared/rules.js';
 import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, chaoEstatua, colidirPedras, CAV, cavXZ, ARENA } from '../shared/world.js';
-import { ESPECIES, SUCATA, CORES_JOGADOR, TROLL, ENERGIA, ARMAS, ARMAS_ORDEM, ESTATUA_PECAS, LIXO, MOCHILA, PEIXARIA, massaPeixe, capPeixes, capSaco, multNado } from '../shared/data.js';
+import { ESPECIES, SUCATA, CORES_JOGADOR, TROLL, ENERGIA, ARMAS, ARMAS_ORDEM, ESTATUA_PECAS, LIXO, MOCHILA, PEIXARIA, MESA_PEIXE, massaPeixe, capPeixes, capSaco, multNado } from '../shared/data.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -650,7 +650,7 @@ class Game {
     const vInfo = this.me.modo === 'carro' && this.me.veicInfo ? this.poseNoVeiculo(this.me.veicInfo) : null;
     if (vInfo) ch.root.at(vInfo.pos[0], vInfo.pos[1], vInfo.pos[2]).rot(0, vInfo.rot, 0);
     ch.root.sc(vInfo && vInfo.pose === 'banco' ? 0.84 : 1);
-    ch.update(dt, { veiculo: vInfo?.pose || null, volante: !!vInfo?.volante, virar: this.carro?.esterco || 0, speed: this.me.modo === 'terra' ? speedH : 0, grounded: this.me.modo === 'entrando' ? false : this.me.grounded, mode: this.me.modo === 'entrando' || this.me.modo === 'carro' ? 'terra' : this.me.modo, segura: this.me.segura, acao: this.me.acao || (this.pesca.estado === 'brigando' ? { tipo: 'recolher', t: 0 } : null), atordoado: stunned ? 1 : 0, tubarao: this.me.stunTub, emote: this.me.escorrega ? { i: 2, t: this.me.escorrega.t } : this.me.emote, escorrega: !!this.me.escorrega, fala: !!this.voz?.euFalando?.(), miraPitch: this.me.vPitch || 0, coice: this.coice || 0 });
+    ch.update(dt, { veiculo: vInfo?.pose || null, volante: !!vInfo?.volante, virar: this.carro?.esterco || 0, speed: vInfo?.andando ? 2.4 : this.me.modo === 'terra' ? speedH : 0, grounded: this.me.modo === 'entrando' ? false : this.me.grounded, mode: this.me.modo === 'entrando' || this.me.modo === 'carro' ? 'terra' : this.me.modo, segura: this.me.segura, acao: this.me.acao || (this.pesca.estado === 'brigando' ? { tipo: 'recolher', t: 0 } : null), atordoado: stunned ? 1 : 0, tubarao: this.me.stunTub, emote: this.me.escorrega ? { i: 2, t: this.me.escorrega.t } : this.me.emote, escorrega: !!this.me.escorrega, fala: !!this.voz?.euFalando?.(), miraPitch: this.me.vPitch || 0, coice: this.coice || 0 });
     this.coice = damp(this.coice || 0, 0, 14, dt);
     this.updateArmaMao(ch, this.me.modo === 'terra' ? this.me.arma : null);
     this.desenharMira((this.me.mirando && !!this.perfil.mao || this.me.mirandoLixo) && this.me.modo === 'terra');
@@ -897,7 +897,7 @@ class Game {
     // (antes a parede virava chão e a câmera era jogada para cima do morro, mostrando o mapa de cima)
     let chaoCam;
     const hcg = this.gCav ? this.chaoGuardioes(pos[0], pos[2], pos[1]) : null;
-    if (hcg !== null) chaoCam = hcg >= CAV.FY + 59 && hcg < ARENA.y - 100 ? CAV.FY : hcg >= ARENA.y + 59 ? ARENA.y : hcg;
+    if (hcg !== null) chaoCam = hcg >= CAV.FY + 59 && hcg < ARENA.y - 100 ? CAV.FY : hcg > ARENA.y + 1 && hcg < ARENA.y + 100 ? ARENA.y : hcg;
     else chaoCam = this.groundAt(pos[0], pos[2], pos[1]);
     const minY = Math.max(0.45, chaoCam + 0.3);
     if (pos[1] < minY) pos[1] = minY;
@@ -929,7 +929,12 @@ class Game {
       var tGuard = !best && !tVeic ? this.promptGuardioes(livre) : null;
       // estações dos amigos: só olhar (aquário) — ações são sempre na própria estação
       this.pertoPeixaria = best?.id === 'peixaria';
-      if (best?.id === 'peixaria') {
+      if (best?.id === 'mesaPeixe') {
+        const todos = [...(p.mao ? [p.mao] : []), ...p.mochila, ...p.caixaTermica], n = todos.filter((f) => !f.rest).length;
+        if (this.trabalho) txt = `✨ Restaurando os peixes… ${Math.ceil((this.trabalho.fim - performance.now()) / 1000)} s`;
+        else if (n) { txt = `<kbd>E</kbd>Restaurar ${n} peixe(s) <span class="nota">· passam a valer o TRIPLO · demora ${MESA_PEIXE.tudoS} s</span>`; if (livre && I.hit('KeyE')) this.trabalhoBancada('Restaurando', MESA_PEIXE.tudoS, { tipo: 'peixe_restaurar_tudo' }); }
+        else txt = todos.length ? 'Mesa de Restauro de Peixe: todos os seus peixes já estão restaurados (×3)' : 'Mesa de Restauro de Peixe: traga peixes na mão ou na mochila (vendem pelo triplo)';
+      } else if (best?.id === 'peixaria') {
         const pe = p.peixaria;
         if (pe?.cortado) { txt = `<kbd>I</kbd>Pegar o peixe cortado <span class="nota">(vende pelo dobro no computador)</span>`; if (livre && I.hit('KeyI')) this.acao({ tipo: 'peixaria_pegar' }); }
         else if (pe) {
@@ -1862,14 +1867,14 @@ class Game {
       r.spd = damp(r.spd || 0, spd, 8, dt);
       r.lastPos = ip.pos;
       ch.root.visible = !(r.modo === 'sub' || r.modo === 'guindaste');
-      const vr = r.veic ? this.poseNoVeiculo(r.veic) : null;
+      const vr = r.veic ? this.poseNoVeiculo(r.veic, slot) : null;
       if (vr) ch.root.at(vr.pos[0], vr.pos[1], vr.pos[2]).rot(0, vr.rot, 0);
       else ch.root.at(ip.pos[0], ip.pos[1], ip.pos[2]).rot(0, ip.rot, 0);
       ch.root.sc(vr && vr.pose === 'banco' ? 0.84 : 1);
       const segura = r.mao ? (ESPECIES[r.mao.esp]?.pesado ? 'tubarao' : r.anim === 'mira' ? 'mira' : 'peixe') : r.pescaVis ? 'vara' : r.arma && r.modo === 'terra' ? 'arma' : null;
       const em = r.anim === 'escorrega' ? [0, 2] : /^emote(\d)$/.exec(r.anim || '');
       if (em) { if (!r.emote || r.emote.i !== +em[1]) r.emote = { i: +em[1], t: 0 }; r.emote.t += dt; } else r.emote = null;
-      ch.update(dt, { veiculo: vr?.pose || null, volante: !!vr?.volante, speed: r.modo === 'terra' && !vr ? r.spd : 0, grounded: true, mode: vr ? 'terra' : r.modo, segura: vr ? null : segura, acao: null, atordoado: r.atordoado > 0 ? 1 : 0, tubarao: false, emote: r.emote, escorrega: r.anim === 'escorrega', fala: !!this.falandoAgora?.has(slot) });
+      ch.update(dt, { veiculo: vr?.pose || null, volante: !!vr?.volante, speed: vr?.andando ? 2.4 : r.modo === 'terra' && !vr ? r.spd : 0, grounded: true, mode: vr ? 'terra' : r.modo, segura: vr ? null : segura, acao: null, atordoado: r.atordoado > 0 ? 1 : 0, tubarao: false, emote: r.emote, escorrega: r.anim === 'escorrega', fala: !!this.falandoAgora?.has(slot) });
       this.updateHeld(ch, r.mao, slot);
       this.updateLixoMao(ch, r.modo === 'terra' ? r.lixo : null);
       this.updateArmaMao(ch, r.modo === 'terra' ? r.arma : null);

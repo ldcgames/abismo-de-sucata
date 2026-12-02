@@ -94,6 +94,8 @@ export const BARRACA_ARMAS = { x: 13.6, z: 2.5 };
 export const CASA_TINTA = { x: 13.6, z: 7.4 };
 // bancada de peixe (pertinho da bancada de restauro, na frente da oficina)
 export const BANCADA_PEIXE = { x: -14, z: 2.4 };
+// mesa de restauro de peixe (compra de 100 mil): logo atrás da bancada de peixe
+export const MESA_PEIXE_POS = { x: -14, z: 6.9 };
 // vaga de estacionamento (garagem): onde o veículo equipado aparece. yaw local: frente para o lago
 export const VAGA_CARRO = { x: -13.0, z: 11.2, yaw: -Math.PI / 2 }; // de frente para fora da estação (lado -x), não para o lago
 export function estacaoYaw(st) { return Math.atan2(-st.dir[0], -st.dir[1]); }
@@ -171,6 +173,26 @@ export function chaoEscada(x, z) {
   const [u, v] = cavUV(x, z);
   if (u < ESCADA.u0 - 0.05 || u > CAV_BOCA_U + 0.4 || Math.abs(v) > ESCADA.meia) return null;
   return alturaEscada(u);
+}
+// escada sólida: as muretas dos lados seguram quem anda; veículo nenhum sobe a escada (nem o patamar)
+export function colidirEscada(pos, raio = 0.35, veiculo = false) {
+  const E = ESCADA, [u, v] = cavUV(pos[0], pos[2]), av = Math.abs(v), sv = v < 0 ? -1 : 1;
+  if (veiculo) {
+    const u0 = E.u0 - 0.6, u1 = CAV_BOCA_U + 1.3, vm = E.meia + 0.7;
+    if (u < u0 - raio || u > u1 + raio || av > vm + raio) return false;
+    // empurra pela saída mais curta: para trás (pé da escada) ou para o lado
+    const pu = u - (u0 - raio), pv = vm + raio - av;
+    let nu = u, nv = v;
+    if (pu < pv) nu = u0 - raio; else nv = sv * (vm + raio);
+    const [x, z] = cavXZ(nu, nv); pos[0] = x; pos[2] = z; return true;
+  }
+  const ua = E.u0 - 0.3, ub = E.u1;
+  if (u < ua - raio || u > ub + 0.1 || av > E.meia + 0.64 + raio || av < E.meia - raio) return false;
+  const ha = alturaEscada(E.u0 + 0.1) + 0.55, hb = CAV.FY + 0.55;
+  const topo = ha + (hb - ha) * clamp((u - ua) / (ub - ua), 0, 1);
+  if (pos[1] > topo - 0.15) return false; // por cima da mureta
+  const nv = av < E.meia + 0.32 ? sv * (E.meia - raio) : sv * (E.meia + 0.64 + raio);
+  const [x, z] = cavXZ(u, nv); pos[0] = x; pos[2] = z; return true;
 }
 // o morro ganha um corte para a escada e cobre o teto da caverna (ninguém vê o salão por cima)
 function cavTerreno(x, z, h) {

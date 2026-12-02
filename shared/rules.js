@@ -11,7 +11,7 @@ import {
 } from './data.js';
 import {
   STATIONS, stationById, terrainHeight, navSDF, SHAFT_C, SHAFT_SEGS, shaftRadius, CAVES, WRECKS,
-  makeRng, LAKE_R, SLIDE_R, hourOfDay, isNight, ESTATUA, BARRACA_ARMAS, krakenPos, tubaraoPos, BANCADA_PEIXE, estacaoParaMundo,
+  makeRng, LAKE_R, SLIDE_R, hourOfDay, isNight, ESTATUA, BARRACA_ARMAS, krakenPos, tubaraoPos, BANCADA_PEIXE, MESA_PEIXE_POS, estacaoParaMundo,
 } from './world.js';
 
 // ------------------------------------------------------------------ util
@@ -476,6 +476,13 @@ export function applyAction(p, a, ctx) {
 }
 
 const precisaEstacao = (ctx) => (estaNaEstacao(ctx.player) ? null : fail('Você precisa estar na sua estação'));
+function pertoMesaPeixe(p, ctx) {
+  if (!p.estacao.mesaPeixe) return fail('Compre a Mesa de Restauro de Peixe no computador (aba Estação)');
+  const st = stationById(ctx.player.slot); if (!st) return fail('Estação inválida');
+  const b = estacaoParaMundo(st, MESA_PEIXE_POS.x, MESA_PEIXE_POS.z);
+  if (ctx.player.modo !== 'terra' || Math.hypot(ctx.player.pos[0] - b[0], ctx.player.pos[2] - b[1]) > 4) return fail('Vá até a mesa de restauro de peixe da sua estação');
+  return null;
+}
 function pertoPeixaria(p, ctx) {
   if (!p.estacao.peixaria) return fail('Compre a Bancada de peixe no computador (aba Estação)');
   const st = stationById(ctx.player.slot); if (!st) return fail('Estação inválida');
@@ -658,6 +665,16 @@ const ACOES = {
     if (!lista.length) return fail('Nenhum peixe inteiro na mochila');
     p.mochila = p.mochila.map((f) => (f.cortado ? f : { ...f, cortado: true }));
     return okR(`${lista.length} peixe(s) cortado(s) na mochila — agora valem o dobro`, [{ t: 'bancada', slot: ctx.player.slot, maquina: 'peixaria' }]);
+  },
+  // mesa de restauro de peixe: todos os peixes da mão, mochila e caixa térmica passam a valer o triplo
+  peixe_restaurar_tudo(p, a, ctx) {
+    const e = pertoMesaPeixe(p, ctx); if (e) return e;
+    let n = 0;
+    const rest = (f) => { if (f.rest) return f; n++; return { ...f, rest: true }; };
+    if (p.mao) p.mao = rest(p.mao);
+    p.mochila = p.mochila.map(rest); p.caixaTermica = p.caixaTermica.map(rest);
+    if (!n) return fail('Nenhum peixe para restaurar (traga na mão ou na mochila)');
+    return okR(`${n} peixe(s) restaurado(s) — agora valem o triplo!`, [{ t: 'bancada', slot: ctx.player.slot, maquina: 'mesaPeixe' }]);
   },
   // restaurar tudo de uma vez: submarino, saco e depósito
   restaurar_tudo(p, a, ctx) {

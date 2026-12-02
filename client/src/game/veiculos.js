@@ -3,9 +3,9 @@
 // Quem dirige simula o veículo no próprio navegador e manda a posição; a sala guarda lugares, tranca e garagem.
 // Métodos misturados na classe Game (main.js) com Object.assign(Game.prototype, Veiculos).
 import { VEICULOS, VEIC_ORDEM, CORES_JOGADOR, CORRIDA_CARRO, textoPremioCorridaCarro } from '../../shared/data.js';
-import { SLIDE_R, LAKE_R, ESTATUA, colidirPedras } from '../../shared/world.js';
+import { SLIDE_R, LAKE_R, ESTATUA, colidirPedras, colidirEscada } from '../../shared/world.js';
 import { damp, dampAngle, clamp, angDiff } from '../engine/math.js';
-import { modeloVeiculo, circulosVeiculo } from '../entities/veiculos.js';
+import { modeloVeiculo, circulosVeiculo, animarVeiculo, abrirPortaDoLugar } from '../entities/veiculos.js';
 import { Node } from '../engine/renderer.js';
 import { Geo, cylinder, torus, sphere, box } from '../engine/geometry.js';
 
@@ -27,6 +27,7 @@ export const Veiculos = {
     this.carro = null;     // física do veículo que EU estou dirigindo
     this.veicSnap = {};
     this.atropelei = {};   // cooldown por alvo
+    this.entradas = new Map(); // slot -> { t0, dono, lugar, de }: anda até a porta e senta (animação de entrar)
     // árvores perto da margem jogável viram obstáculos (grade de 12 m para achar rápido)
     this.arvGrid = new Map();
     for (const t of this.veg?.trees || []) {
@@ -43,6 +44,13 @@ export const Veiculos = {
       vistos.add(dono);
       let e = this.veic[dono];
       if (!e || e.tipo !== v.tipo) { if (e) this.scene.remove(e.m.node); e = this.veic[dono] = { tipo: v.tipo, m: modeloVeiculo(this.R, v.tipo, corDe(dono, this)), buf: [], pose: { pos: v.pos.slice(), rot: v.rot }, giro: 0, esterco: 0 }; this.scene.add(e.m.node); }
+      // alguém entrou ou saiu: abre a porta daquele lugar (e o amigo anda até a porta e senta)
+      const antes = e.info?.ocup || [];
+      for (let i = 0; i < (v.ocup || []).length; i++) if ((v.ocup[i] || null) !== (antes[i] || null) && e.info) {
+        abrirPortaDoLugar(e.m, i, agora);
+        const quem = v.ocup[i];
+        if (quem && quem !== this.slot && this.remotos[quem]?.char) this.entradas.set(quem, { t0: agora, dono, lugar: i, de: this.remotos[quem].char.root.pos.slice() });
+      }
       e.info = v;
       e.buf.push({ t: agora, pos: v.pos.slice(), rot: v.rot }); if (e.buf.length > 8) e.buf.shift();
     }
@@ -137,6 +145,8 @@ export const Veiculos = {
     this.me.modo = 'carro'; this.me.vel = [0, 0, 0];
     if (e.info?.ocup) e.info.ocup[lugar] = this.slot; // até o próximo snapshot chegar
     this.me.veicInfo = { dono, lugar }; this.veicEntrouT = performance.now();
+    this.entradas.set(this.slot, { t0: performance.now(), dono, lugar, de: this.me.pos.slice() });
+    abrirPortaDoLugar(e.m, lugar, performance.now());
     this.camOffVeic = 0;
     this.audio.blip(220, 0.08, 'square', 0.05);
   },
@@ -153,6 +163,8 @@ export const Veiculos = {
       this.me.pos = [lado[0], Math.max(this.groundAt(lado[0], lado[2]), naAgua ? -0.55 : -10), lado[2]];
       this.me.yaw = P.rot;
     }
+    if (e && info) abrirPortaDoLugar(e.m, info.lugar, performance.now());
+    this.entradas.delete(this.slot);
     if (this.carro && this.carro.dono === info?.dono) this.carro = null;
     this.me.veicInfo = null; this.me.vel = [0, 0, 0];
     this.me.modo = naAgua || this.groundAt(this.me.pos[0], this.me.pos[2]) < -0.35 ? 'nadando' : 'terra';
@@ -182,6 +194,7 @@ export const Veiculos = {
   },
   // ---------------------------------------------------------------- direção (eu sou o motorista)
   dirigir(dt, livre) {
+    if (VEICULOS[this.carro.tipo].voa) return this.voar(dt, livre);
     const C = this.carro, spec = VEICULOS[C.tipo], I = this.input;
     const travado = this.corridaTravada?.() || false;
     const tm = I.touch.active ? I.touch.move : [0, 0]; // joystick do celular
@@ -220,6 +233,7 @@ export const Veiculos = {
       const c = aoMundo(C, [cx, 0, cz]), c0 = c.slice();
       this.collideStations(c, rr);
       colidirPedras(c, rr);
+      colidirEscada(c, rr, true); // a escada da caverna é só a pé
       if (this.colidirArvores(c, rr)) bateu = true;
       const dx = c[0] - c0[0], dz = c[2] - c0[2];
       if (Math.abs(dx) + Math.abs(dz) > 1e-4) { C.pos[0] += dx; C.pos[2] += dz; bateu = true; }
@@ -285,6 +299,50 @@ export const Veiculos = {
     // botões
     if (livre && I.hit('KeyL')) { C.luz = !C.luz; this.audio.blip(900, 0.04, 'square', 0.04); }
   },
+  // ---------------------------------------------------------------- helicóptero
+  // Espaço sobe · C (ou Shift) desce · W/S frente e ré · A/D gira. Pousa no chão (ou na água, sobre os esquis).
+  voar(dt, livre) {
+    const C = this.carro, spec = VEICULOS[C.tipo], I = this.input;
+    const tm = I.touch.active ? I.touch.move : [0, 0];
+    const frente = livre ? clamp(I.axis('KeyS', 'KeyW') + tm[1], -1, 1) : 0;
+    const vir = livre ? clamp(I.axis('KeyD', 'KeyA') - tm[0], -1, 1) : 0;
+    const sobe = livre ? (I.down('Space') ? 1 : 0) - (I.down('KeyC') || I.down('ShiftLeft') || I.down('ShiftRight') ? 1 : 0) : 0;
+    C.motor = Math.min(1, (C.motor || 0) + dt * 0.45); // a hélice leva ~2 s para ganhar força
+    const gTerra = this.groundAt(C.pos[0], C.pos[2]), chao = gTerra < -0.3 ? 0.35 : gTerra;
+    const alt = C.pos[1] - chao;
+    // vertical: sobe/desce com o botão, parado fica pairando; sem força suficiente não decola
+    const alvoVy = C.motor < 0.7 ? Math.min(0, sobe) * 4 : sobe * 6.5;
+    C.vy = damp(C.vy || 0, alt > 0.05 || alvoVy > 0 ? alvoVy : 0, 3, dt);
+    C.pos[1] += C.vy * dt;
+    if (C.pos[1] < chao) { C.pos[1] = chao; C.vy = Math.max(0, C.vy); }
+    if (C.pos[1] > chao + 70) { C.pos[1] = chao + 70; C.vy = Math.min(0, C.vy); }
+    const noAr = C.pos[1] - chao > 0.35;
+    // horizontal: só no ar; inclina o nariz para onde vai
+    const fw = [Math.sin(C.rot), Math.cos(C.rot)];
+    let v = C.vx * fw[0] + C.vz * fw[1];
+    v = damp(v, noAr ? (frente >= 0 ? frente * spec.vmax : frente * spec.vmax * 0.35) : 0, noAr ? 1.1 : 6, dt);
+    if (noAr) C.rot += vir * spec.giro * dt;
+    const lat = [C.vx - fw[0] * v, C.vz - fw[1] * v], k = Math.exp(-2.5 * dt);
+    const fw2 = [Math.sin(C.rot), Math.cos(C.rot)];
+    C.vx = fw2[0] * v + lat[0] * k; C.vz = fw2[1] * v + lat[1] * k;
+    let nx = C.pos[0] + C.vx * dt, nz = C.pos[2] + C.vz * dt;
+    const r = Math.hypot(nx, nz), R = 380;
+    if (r > R) { nx *= R / r; nz *= R / r; C.vx *= 0.5; C.vz *= 0.5; }
+    // perto do chão: não atravessa morro, estação, árvore
+    const gN = this.groundAt(nx, nz), chaoN = gN < -0.3 ? 0.35 : gN;
+    if (chaoN > C.pos[1] + 0.5) { C.vx *= -0.3; C.vz *= -0.3; } else { C.pos[0] = nx; C.pos[2] = nz; }
+    if (C.pos[1] < chaoN) C.pos[1] = chaoN;
+    if (C.pos[1] - chaoN < 3) for (const [cx, cz, rr] of circulosVeiculo(C.tipo)) {
+      const c = aoMundo(C, [cx, 0, cz]), c0 = c.slice();
+      this.collideStations(c, rr); colidirPedras(c, rr); this.colidirArvores(c, rr); colidirEscada(c, rr, true);
+      C.pos[0] += c[0] - c0[0]; C.pos[2] += c[2] - c0[2];
+    }
+    C.pitch = damp(C.pitch || 0, noAr ? (v / spec.vmax) * 0.2 : 0, 3, dt);
+    C.roll = damp(C.roll || 0, noAr ? -vir * 0.14 * Math.min(1, Math.abs(v) / 8 + 0.4) : 0, 3, dt);
+    C.alt = C.pos[1] - chaoN;
+    C.v = v; C.velVec = [C.vx, C.vy, C.vz];
+    if (livre && I.hit('KeyL')) { C.luz = !C.luz; this.audio.blip(900, 0.04, 'square', 0.04); }
+  },
   // ---------------------------------------------------------------- quadro a quadro
   updateVeiculos(dt, livre) {
     const I = this.input;
@@ -301,7 +359,8 @@ export const Veiculos = {
         if (this.me.modo === 'carro') {
           const L = e.info?.ocup?.indexOf(this.slot) ?? -1;
           if (L >= 0) info.lugar = L;
-          if (livre && I.hit('KeyE')) this.sairDoVeiculo();
+          const P0 = this.carro?.dono === info.dono ? this.carro : null, alt = VEICULOS[e.tipo].voa ? (P0 ? P0.alt : (e.pose.pos[1] - Math.max(0.35, this.groundAt(e.pose.pos[0], e.pose.pos[2])))) : 0;
+          if (livre && I.hit('KeyE')) { if (alt > 1.2) this.ui.aviso('Pouse antes de sair (C desce)', 'ruim', 1800); else this.sairDoVeiculo(); }
           else if (livre && I.hit('KeyT')) this.acao({ tipo: 'veic_trancar' });
           this.me.arma = null;
         }
@@ -326,6 +385,7 @@ export const Veiculos = {
         if (Math.abs(dg) > lim) dg = Math.sign(dg) * lim;
         w.giro = ((w.giro || 0) + dg) % (Math.PI * 2); w.n.rot(w.giro, 0, 0); w.piv.rot(0, w.dianteira ? est * 0.45 : 0, 0);
       }
+      animarVeiculo(e.m, dt, performance.now(), !!(e.info?.ocup?.[0]) || this.carro?.dono === dono);
       const luzOn = this.carro?.dono === dono ? this.carro.luz : !!e.info?.luz;
       e.m.farol.visible = luzOn;
       // faróis acendem só um pouquinho (luz fraca, só faz diferença à noite)
@@ -345,10 +405,25 @@ export const Veiculos = {
     }
   },
   // posição do personagem de um amigo dentro de um veículo
-  poseNoVeiculo(veic) {
+  poseNoVeiculo(veic, slot = this.slot) {
     const e = this.veic[veic.dono]; if (!e) return null;
     const a = e.m.assentos[Math.min(veic.lugar, e.m.assentos.length - 1)];
-    return { pos: aoMundo(e.pose, a), rot: e.pose.rot, pose: a[3], volante: veic.lugar === 0, virar: e.carroEsterco || 0 };
+    const sentado = { pos: aoMundo(e.pose, a), rot: e.pose.rot, pose: a[3], volante: veic.lugar === 0, virar: e.carroEsterco || 0 };
+    // entrando: anda até a porta (0,45 s), abaixa e escorrega para o banco (0,4 s)
+    const E = this.entradas?.get(slot), P = a[4] !== undefined ? e.m.portas[a[4]] : null;
+    if (E && E.dono === veic.dono && P) {
+      const t = (performance.now() - E.t0) / 1000;
+      if (t > 0.85) { this.entradas.delete(slot); return sentado; }
+      const fora = aoMundo(e.pose, [P.fora[0], 0, P.fora[1]]); fora[1] = Math.max(this.groundAt(fora[0], fora[2]), e.pose.pos[1] + (VEICULOS[e.tipo].voa ? 0.1 : 0));
+      if (t < 0.45) {
+        const k = t / 0.45, kk = k * k * (3 - 2 * k), de = E.de;
+        const pos = [de[0] + (fora[0] - de[0]) * kk, de[1] + (fora[1] - de[1]) * kk, de[2] + (fora[2] - de[2]) * kk];
+        return { pos, rot: Math.atan2(fora[0] - de[0], fora[2] - de[2]) || e.pose.rot, pose: null, andando: true };
+      }
+      const k = (t - 0.45) / 0.4, kk = k * k * (3 - 2 * k), S = sentado.pos;
+      return { ...sentado, pos: [fora[0] + (S[0] - fora[0]) * kk, fora[1] + (S[1] - fora[1]) * kk + Math.sin(k * Math.PI) * 0.12, fora[2] + (S[2] - fora[2]) * kk], volante: false };
+    }
+    return sentado;
   },
   cameraVeiculo(dt, e) {
     const spec = VEICULOS[e.tipo], me = this.me;
@@ -380,6 +455,9 @@ export const Veiculos = {
   promptVeiculo() {
     const info = this.me.veicInfo, e = info && this.veic[info.dono]; if (!e) return null;
     const spec = VEICULOS[e.tipo];
+    if ((info.lugar === 0 || e.info?.ocup?.[0] === this.slot) && spec.voa) {
+      return `<kbd>Espaço</kbd>subir · <kbd>C</kbd>descer · <kbd>W</kbd><kbd>S</kbd>frente/ré · <kbd>A</kbd><kbd>D</kbd>girar · <kbd>E</kbd>sair <span class="nota">(pousado)</span> · <kbd>T</kbd>${e.info?.trancado ? 'destrancar' : 'trancar'} · <kbd>L</kbd>farol`;
+    }
     if (info.lugar === 0 || e.info?.ocup?.[0] === this.slot) {
       return `<kbd>W</kbd><kbd>S</kbd>acelerar/ré · <kbd>A</kbd><kbd>D</kbd>virar · <kbd>Espaço</kbd>freio de mão · <kbd>E</kbd>sair · <kbd>T</kbd>${e.info?.trancado ? 'destrancar' : 'trancar'} · <kbd>B</kbd>buzina · <kbd>L</kbd>farol${spec.voz ? ' · 🔊 sua voz alcança 4× mais longe (M liga o microfone)' : ''}`;
     }

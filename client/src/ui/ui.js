@@ -95,7 +95,7 @@ export class UI {
     const tub = !!e.pesado;
     const motivo = cabeNoAquario(p, f);
     const vNome = vitrineSpec(p.vitrine).nome.split(' (')[0];
-    const k = JSON.stringify([f.uid, f.cortado, naEstacao, motivo, vNome, p.mochila.length, p.estacao.tinta]);
+    const k = JSON.stringify([f.uid, f.cortado, f.rest, naEstacao, motivo, vNome, p.mochila.length, p.estacao.tinta]);
     if (el._k === k) return;
     el._k = k; el.hidden = false;
     if (e.cacado) {
@@ -103,7 +103,7 @@ export class UI {
       el.querySelectorAll('button').forEach((b) => (b.onclick = () => this.g.acaoMao(b.dataset.a)));
       return;
     }
-    el.innerHTML = `<div>🐟 <b>${esc(e.nome)}${f.cortado ? ' (cortado)' : ''}</b> — ${f.cm} cm · vale S$ ${valorPeixeItem(f)}</div>
+    el.innerHTML = `<div>🐟 <b>${esc(e.nome)}${f.rest ? ' (restaurado ×3)' : f.cortado ? ' (cortado)' : ''}</b> — ${f.cm} cm · vale S$ ${valorPeixeItem(f)}</div>
       <div class="bt">
         <button data-a="aquario" ${!naEstacao || motivo ? 'disabled' : ''} title="${esc(motivo || (naEstacao ? '' : 'Vá até sua estação'))}">${esc(vNome)}</button>
         <button data-a="mochila" ${(tub && !f.cortado) || p.mochila.length >= capPeixes(p) ? 'disabled' : ''}>Mochila (${p.mochila.length}/${capPeixes(p)})</button>
@@ -279,7 +279,7 @@ export class UI {
       h += '<div class="lista">';
       for (const [de, f] of fora) {
         const m = cabeNoAquario(p, f);
-        h += `<div class="item"><div>🐟 ${esc(ESPECIES[f.esp].nome)}${f.cortado ? ' (cortado)' : ''} — ${f.cm} cm <span class="renda">rende S$ ${fmt(rendaPorHora(f))}/h no aquário</span>${de === 'caixa' ? ' <span class="nota">(caixa térmica)</span>' : ''}</div><div class="acoes">${m ? `<span class="falta">${esc(m)}</span>` : ''}${this.btn('Colocar no aquário', { tipo: 'aquario_da_bolsa', uid: f.uid, de }, !!m, m || '')}</div></div>`;
+        h += `<div class="item"><div>🐟 ${esc(ESPECIES[f.esp].nome)}${f.rest ? ' (restaurado ×3)' : f.cortado ? ' (cortado)' : ''} — ${f.cm} cm <span class="renda">rende S$ ${fmt(rendaPorHora(f))}/h no aquário</span>${de === 'caixa' ? ' <span class="nota">(caixa térmica)</span>' : ''}</div><div class="acoes">${m ? `<span class="falta">${esc(m)}</span>` : ''}${this.btn('Colocar no aquário', { tipo: 'aquario_da_bolsa', uid: f.uid, de }, !!m, m || '')}</div></div>`;
       }
       h += '</div>';
     }
@@ -307,7 +307,7 @@ export class UI {
     const pegar = (f) => onde === 'mochila' ? { tipo: 'mochila_tirar', uid: f.uid } : onde === 'caixa' ? { tipo: 'caixa_mao', uid: f.uid } : { tipo: 'aquario_retirar', uid: f.uid };
     const m = multDinheiro(p);
     let h = '<div class="lista">';
-    for (const f of lista) h += `<div class="item"><div>🐟 ${esc(ESPECIES[f.esp].nome)}${f.cortado ? ' (cortado)' : ''} — ${f.cm} cm${onde === 'vitrine' ? ` <span class="renda">rende S$ ${fmt(rendaPorHora(f))}/h</span>` : ''}</div><div class="acoes">${this.btn('Pegar na mão', pegar(f), !!p.mao, p.mao ? 'Suas mãos estão ocupadas' : '')}${onde === 'mochila' || onde === 'caixa' ? this.btn(`Vender S$ ${fmt(Math.round(valorPeixeItem(f) * m))}`, { tipo: 'peixe_vender', uid: f.uid }) : ''}</div></div>`;
+    for (const f of lista) h += `<div class="item"><div>🐟 ${esc(ESPECIES[f.esp].nome)}${f.rest ? ' (restaurado ×3)' : f.cortado ? ' (cortado)' : ''} — ${f.cm} cm${onde === 'vitrine' ? ` <span class="renda">rende S$ ${fmt(rendaPorHora(f))}/h</span>` : ''}</div><div class="acoes">${this.btn('Pegar na mão', pegar(f), !!p.mao, p.mao ? 'Suas mãos estão ocupadas' : '')}${onde === 'mochila' || onde === 'caixa' ? this.btn(`Vender S$ ${fmt(Math.round(valorPeixeItem(f) * m))}`, { tipo: 'peixe_vender', uid: f.uid }) : ''}</div></div>`;
     return h + '</div>';
   }
   sacoVenda(p) {
@@ -335,7 +335,7 @@ export class UI {
     const m = multDinheiro(p);
     if (p.mao) {
       const e = ESPECIES[p.mao.esp];
-      h += `<h3>Peixe na mão</h3><div class="lista"><div class="item"><div>🐟 ${esc(e.nome)}${p.mao.cortado ? ' (cortado)' : ''} — ${p.mao.cm} cm</div><div class="acoes">${this.btn(`Vender S$ ${fmt(Math.round(valorPeixeItem(p.mao) * m))}`, { tipo: 'peixe_vender' })}${e.pesado && !p.mao.cortado ? '' : this.btn(`Guardar na mochila (${p.mochila.length}/${capPeixes(p)})`, { tipo: 'mochila_guardar' }, p.mochila.length >= capPeixes(p), 'Mochila cheia')}${e.tinta && p.estacao.tinta ? this.btn('Extrair tinta (+2 bolsas)', { tipo: 'processar_lula' }) : ''}</div></div></div>`;
+      h += `<h3>Peixe na mão</h3><div class="lista"><div class="item"><div>🐟 ${esc(e.nome)}${p.mao.rest ? ' (restaurado ×3)' : p.mao.cortado ? ' (cortado)' : ''} — ${p.mao.cm} cm</div><div class="acoes">${this.btn(`Vender S$ ${fmt(Math.round(valorPeixeItem(p.mao) * m))}`, { tipo: 'peixe_vender' })}${e.pesado && !p.mao.cortado ? '' : this.btn(`Guardar na mochila (${p.mochila.length}/${capPeixes(p)})`, { tipo: 'mochila_guardar' }, p.mochila.length >= capPeixes(p), 'Mochila cheia')}${e.tinta && p.estacao.tinta ? this.btn('Extrair tinta (+2 bolsas)', { tipo: 'processar_lula' }) : ''}</div></div></div>`;
     }
     // aquário e tanque não aparecem aqui: para vender, tire o peixe de lá antes (aba Aquário → Pegar na mão)
     for (const [onde, tit] of [['mochila', `Mochila (${p.mochila.length}/${capPeixes(p)})`], ['caixa', 'Caixa térmica (peixes antigos)']]) {

@@ -400,6 +400,9 @@ export class Character {
     const rQueda = stun ? 9 : 6;
     this.xEyes.visible = stun; this.stars.visible = stun;
     if (stun) this.stars.rot(0, this.t * 6, 0);
+    // gordinho de boia: a inclinação da corrida vai para o quadril inteiro (a boia e a camisa inclinam juntas),
+    // e a torção entre quadril e peito é pequena — senão a camisa descola da boia e abre um vão
+    if (this.gordinho && mode !== 'nadando' && !st.veiculo) { const ex = spineP * 0.7; hipsPitch += ex; thigh = thigh.map((t) => t + ex); spineP *= 0.3; chestP *= 0.3; chestY *= 0.35; hipsYaw *= 0.5; }
     // braços um pouco abertos para não atravessar a boia/barriga (modelo do pescador)
     if (this.bracoAbre && !stun) { shR = [shR[0] + this.bracoAbre, shR[1] + this.bracoAbre]; }
     // boca: abre e fecha enquanto a pessoa fala (só fecha a partir da pose do modelo, sem abrir além dela)

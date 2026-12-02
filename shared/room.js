@@ -354,6 +354,7 @@ export class Room {
       if (a.modo === 'carro' && pl.modo !== 'terra') return fail('Desça do veículo e vá até a barraca da corrida');
       const modo = a.modo === 'carro' ? 'carro' : 'sub', minD = modo === 'carro' ? CORRIDA_CARRO.minDinheiro : CORRIDA.minDinheiro;
       if (pl.profile.dinheiro < minD) return fail(`Você precisa ter pelo menos S$ ${minD} para correr`);
+      if (modo === 'carro' && VEICULOS[pl.profile.veiculos?.eq]?.voa) return fail('Helicóptero não entra na corrida de carro: equipe um carro ou moto na loja');
       const slots = [...new Set(Array.isArray(a.slots) ? a.slots : [])].filter((s) => s !== slot && this.players.get(s)?.conectado);
       if (!slots.length) return fail('Escolha pelo menos um amigo que esteja na sala');
       this.corrida = { id: uid(this.rnd), dono: slot, modo, estado: 'convite', convidados: slots, aceitos: [], recusados: [], ate: now + CORRIDA.conviteMs };
@@ -364,6 +365,7 @@ export class Room {
       if (C.aceitos.includes(slot) || C.recusados.includes(slot)) return fail('Você já respondeu');
       { const minD = C.modo === 'carro' ? CORRIDA_CARRO.minDinheiro : CORRIDA.minDinheiro; if (a.aceitar && pl.profile.dinheiro < minD) return fail(`Você precisa ter pelo menos S$ ${minD} para aceitar`); }
       if (a.aceitar && pl.modo === 'nadando') return fail('Saia da água para aceitar');
+      if (a.aceitar && C.modo === 'carro' && VEICULOS[pl.profile.veiculos?.eq]?.voa) return fail('Helicóptero não entra na corrida de carro: equipe um carro ou moto');
       if (a.aceitar && C.modo === 'carro' && (pl.modo === 'sub' || pl.modo === 'guindaste')) return fail('Saia do submarino para aceitar a corrida de carro');
       (a.aceitar ? C.aceitos : C.recusados).push(slot);
       const ev = [{ t: 'corrida_resposta', id: C.id, slot, nome: pl.profile.nome, aceitou: !!a.aceitar }];

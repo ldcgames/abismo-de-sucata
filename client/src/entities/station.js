@@ -7,7 +7,7 @@ import { stationById, terrainHeight, noise3, PAD_R, CRADLE_R, LAUNCH_R, DOCK_END
 import { AQUARIOS, TANQUES, CORES_JOGADOR, ESPECIES } from '../../shared/data.js';
 import { makeFishGeo } from '../world/fauna.js';
 import { weaponMesh } from './weapons.js';
-import { BARRACA_ARMAS, BARRACA_CORRIDA, BANCADA_PEIXE, LOJA_CARROS, CASA_TINTA, VAGA_CARRO } from '../../shared/world.js';
+import { BARRACA_ARMAS, BARRACA_CORRIDA, BANCADA_PEIXE, MESA_PEIXE_POS, LOJA_CARROS, CASA_TINTA, VAGA_CARRO } from '../../shared/world.js';
 import { modeloVeiculo } from './veiculos.js';
 import { VEICULOS, VEIC_ORDEM } from '../../shared/data.js';
 import { ARMAS_ORDEM } from '../../shared/data.js';
@@ -677,6 +677,40 @@ export class Station {
       g.put(rbox(0.12, 0.04, 0.08, 0.01), [rx + 0.15, 2.52, rz + 0.5], [0, 0.4, 0], 1, [0.75, 0.55, 0.3]);
       g.put(sphere(0.1, 8, 5), [rx + 0.2, 2.52, rz + 0.1], [0, 0, 0], [1.3, 0.25, 1], [0.85, 0.3, 0.25]);
     }
+    if (est?.mesaPeixe) {
+      // mesa de restauro de peixe (top): tampo de mármore escuro com borda dourada, pés de aço torneado, gaveteiro,
+      // cúpula de vidro com lâmpada UV, frascos de verniz, pincéis finos, lupa articulada e um troféu de peixe dourado
+      const mx = MESA_PEIXE_POS.x, mz = MESA_PEIXE_POS.z, OURO = [0.95, 0.72, 0.25], MARM = [0.16, 0.17, 0.2], ACO = [0.55, 0.57, 0.6];
+      g.put(rbox(1.25, 0.1, 2.4, 0.03), [mx, 2.47, mz], [0, 0, 0], 1, (x, y, z) => { const n = noise3(x * 4, y * 4, z * 4); return [MARM[0] + n * 0.05, MARM[1] + n * 0.05, MARM[2] + n * 0.06]; }, MAT.METAL);
+      for (const sz of [-1, 1]) g.put(box(1.27, 0.04, 0.04), [mx, 2.53, mz + sz * 1.2], [0, 0, 0], 1, OURO, MAT.METAL);
+      for (const sx of [-1, 1]) g.put(box(0.04, 0.04, 2.42), [mx + sx * 0.63, 2.53, mz], [0, 0, 0], 1, OURO, MAT.METAL);
+      for (const sx of [-0.5, 0.5]) for (const sz of [-1.05, 1.05]) {
+        g.put(lathe([[0.06, 0], [0.08, 0.06], [0.05, 0.2], [0.045, 0.7], [0.07, 0.82], [0.09, 0.88]], 14), [mx + sx, 1.55, mz + sz], [0, 0, 0], 1, ACO, MAT.METAL);
+        g.put(sphere(0.05, 10, 6), [mx + sx, 1.57, mz + sz], [0, 0, 0], 1, OURO, MAT.METAL);
+      }
+      // gaveteiro com puxadores dourados
+      g.put(rbox(1.0, 0.62, 0.9, 0.03), [mx - 0.05, 2.08, mz - 0.6], [0, 0, 0], 1, [0.3, 0.2, 0.13]);
+      for (let k = 0; k < 3; k++) { g.put(box(0.02, 0.17, 0.82), [mx + 0.46, 1.88 + k * 0.2, mz - 0.6], [0, 0, 0], 1, [0.36, 0.25, 0.16]); g.put(box(0.03, 0.03, 0.2), [mx + 0.48, 1.88 + k * 0.2, mz - 0.6], [0, 0, 0], 1, OURO, MAT.METAL); }
+      // cúpula de vidro sobre um suporte (o peixe "restaurado" brilha lá dentro)
+      g.put(cylinder(0.42, 0.46, 0.07, 28), [mx - 0.05, 2.56, mz + 0.55], [0, 0, 0], 1, OURO, MAT.METAL);
+      g.put(cylinder(0.4, 0.4, 0.04, 28), [mx - 0.05, 2.61, mz + 0.55], [0, 0, 0], 1, [0.1, 0.25, 0.35]);
+      // troféu: peixe dourado num pedestal na mesa
+      g.put(cylinder(0.09, 0.12, 0.16, 12), [mx + 0.15, 2.6, mz - 0.6], [0, 0, 0], 1, [0.2, 0.2, 0.22], MAT.METAL);
+      g.put(sphere(0.18, 14, 10), [mx + 0.15, 2.82, mz - 0.6], [0, 0, 0], [0.45, 0.7, 1.4], OURO, MAT.METAL);
+      g.put(box(0.03, 0.18, 0.14), [mx + 0.15, 2.82, mz - 0.86], [0.6, 0, 0], 1, OURO, MAT.METAL);
+      // frascos de verniz coloridos, pincéis finos e lupa articulada
+      for (let k = 0; k < 4; k++) { const cz = mz - 1.0 + k * 0.17; g.put(cylinder(0.05, 0.05, 0.14, 10), [mx - 0.42, 2.6, cz], [0, 0, 0], 1, [[0.3, 0.8, 0.9], [0.95, 0.75, 0.2], [0.85, 0.3, 0.6], [0.4, 0.9, 0.5]][k]); g.put(cylinder(0.025, 0.025, 0.05, 8), [mx - 0.42, 2.7, cz], [0, 0, 0], 1, [0.15, 0.15, 0.15]); }
+      for (let k = 0; k < 3; k++) g.put(cylinder(0.008, 0.006, 0.3, 6), [mx + 0.35, 2.56, mz + 0.1 + k * 0.05], [Math.PI / 2, 0.2 * k, 0], 1, [0.2, 0.1, 0.06]);
+      g.add(tube([[mx - 0.45, 2.53, mz - 0.1], [mx - 0.4, 3.0, mz - 0.05], [mx - 0.05, 3.15, mz + 0.05]], 0.018, 6), null, ACO);
+      g.put(torus(0.11, 0.015, 18, 6), [mx - 0.02, 3.12, mz + 0.06], [0.9, 0, 0], 1, OURO, MAT.METAL);
+      // painel de trás com placa
+      g.put(rbox(0.06, 1.0, 2.2, 0.02), [mx - 0.66, 3.05, mz], [0, 0, 0], 1, [0.22, 0.15, 0.1]);
+      g.put(box(0.02, 0.2, 1.1), [mx - 0.62, 3.35, mz], [0, 0, 0], 1, OURO, MAT.METAL);
+      const vg = new Geo(); vg.put(sphere(0.4, 24, 12), [mx - 0.05, 2.62, mz + 0.55], [0, 0, 0], [1, 1.25, 1], [0.8, 0.95, 1]);
+      const vn = new Node('mesa_peixe_vidro'); vn.mesh = R.createMesh(vg, { opacity: 0.18, rough: 0.03, castShadow: false, emissive: [0.05, 0.12, 0.16] }); this.dyn.add(vn);
+      const lu = new Geo(); lu.put(sphere(0.07, 10, 6), [mx - 0.05, 3.08, mz + 0.55], [0, 0, 0], 1, [1, 1, 1]); lu.put(box(0.02, 0.05, 0.9), [mx - 0.6, 3.5, mz], [0, 0, 0], 1, [1, 1, 1]);
+      const ln = new Node('mesa_peixe_uv'); ln.mesh = R.createMesh(lu, { emissive: [0.55, 0.4, 1], glow: 2.4, castShadow: false }); this.dyn.add(ln);
+    }
     if (est?.carregador) g.put(rbox(0.5, 0.3, 0.3, 0.05), [3.2, 3.0, this.zCradle - 1], [0, 0, 0], 1, [0.2, 0.9, 0.4]);
     if (est?.decoracao) {
       for (let k = 0; k < 4; k++) {
@@ -1026,6 +1060,7 @@ export class Station {
     ];
     if (est?.peixaria) list.push(P('peixaria', BANCADA_PEIXE.x + 1.7, 1.6, BANCADA_PEIXE.z, 2.4, { txt: 'Bancada de peixe' }));
     if (est?.restauro) list.push(P('restauro', -12, 1.6, -2.5, 2.6, { txt: 'Bancada de restauro' }));
+    if (est?.mesaPeixe) list.push(P('mesaPeixe', MESA_PEIXE_POS.x + 1.6, 1.6, MESA_PEIXE_POS.z, 2.3, { txt: 'Mesa de Restauro de Peixe' }));
     list.push(P('tinta', CASA_TINTA.x - 0.2, 1.6, CASA_TINTA.z, 2.2, { txt: 'Fábrica de bolsas de tinta (leia a placa)' }));
     list.push(P('carros', LOJA_CARROS.x + 0.9, 1.6, LOJA_CARROS.z + 1.4, 2.2, { txt: 'Loja de carros: comprar e equipar veículos' }));
     list.push(P('armas', BARRACA_ARMAS.x + 0.9, 1.6, BARRACA_ARMAS.z - 1.2, 2.0, { txt: 'Computador da loja de armas: comprar armas e balas' }));
@@ -1054,6 +1089,7 @@ export class Station {
       { x: BARRACA_CORRIDA.x + 0.2, z: BARRACA_CORRIDA.z, w: 0.85, d: 0.85 },
       ...(est?.banco ? [{ x: -8, z: 13, w: 2.0, d: 0.7 }] : []),
       ...(est?.restauro ? [{ x: -13, z: -2.5, w: 1.1, d: 2.3 }] : []),
+      ...(est?.mesaPeixe ? [{ x: MESA_PEIXE_POS.x - 0.05, z: MESA_PEIXE_POS.z, w: 1.35, d: 2.5 }] : []),
       ...(est?.peixaria ? [{ x: BANCADA_PEIXE.x, z: BANCADA_PEIXE.z, w: 1.2, d: 2.7 }, { x: BANCADA_PEIXE.x - 0.1, z: BANCADA_PEIXE.z - 1.75, w: 0.6, d: 0.6 }] : []),
       ...(est?.guardasol ? [{ x: -13.5, z: 4.5, w: 0.3, d: 0.3 }, { x: -12.4, z: 4.6, w: 0.7, d: 1.0 }] : []),
       ...(est?.churrasqueira ? [{ x: -10, z: 2.6, w: 1.25, d: 0.8 }] : []),

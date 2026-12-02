@@ -732,6 +732,25 @@ test('cortar todos (mochila), restaurar todos e vender tudo de uma vez', () => {
   assert.equal(p.mochila.length + p.saco.length + p.carga.length, 0);
 });
 
+import { MESA_PEIXE_POS } from '../shared/world.js';
+test('mesa de restauro de peixe: custa 100 mil e o peixe restaurado vende pelo triplo', () => {
+  const r = mkRoom(); r.join(np('m'), 'N', T0); const pl = r.players.get('N'), p = pl.profile;
+  const st = stationById('N'); pl.modo = 'terra'; pl.pos = [st.pad[0], 1.6, st.pad[1]];
+  p.dinheiro = 99999;
+  assert.equal(r.action('N', { tipo: 'comprar', cat: 'estacao', chave: 'mesaPeixe' }, T0).res.ok, false, 'falta dinheiro');
+  p.dinheiro = 100000;
+  assert.equal(r.action('N', { tipo: 'comprar', cat: 'estacao', chave: 'mesaPeixe' }, T0).res.ok, true);
+  assert.equal(p.dinheiro, 0);
+  p.mochila = [{ uid: 'a', esp: 'lambari', cm: 10 }, { uid: 'b', esp: 'tucunare', cm: 60 }];
+  assert.equal(r.action('N', { tipo: 'peixe_restaurar_tudo' }, T0).res.ok, false, 'longe da mesa');
+  const b = estacaoParaMundo(st, MESA_PEIXE_POS.x, MESA_PEIXE_POS.z); pl.pos = [b[0], 1.6, b[1]];
+  assert.equal(r.action('N', { tipo: 'peixe_restaurar_tudo' }, T0).res.ok, true);
+  assert.ok(p.mochila.every((f) => f.rest));
+  pl.pos = [st.pad[0], 1.6, st.pad[1]]; p.missoes.ativas = [];
+  const res = r.action('N', { tipo: 'vender_tudo' }, T0).res; assert.equal(res.ok, true, res.msg);
+  assert.equal(p.dinheiro, (vpx('lambari', 10) + vpx('tucunare', 60)) * 3);
+});
+
 import { createWorld as cwL, stepProjectiles as spL } from '../shared/rules.js';
 test('lixo do estilingue fica onde cai (some só na água)', () => {
   const w = cwL(5), st = STATIONS[0];

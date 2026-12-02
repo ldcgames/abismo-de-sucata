@@ -366,3 +366,26 @@ label.conv { display: flex; gap: 8px; align-items: center; cursor: pointer; }
 #menu { overflow-y: auto; place-items: start center; padding: 2vh 0; }
 .menu-box { margin: auto; }
 h1.logoJogo img { max-height: 24vh; width: auto; max-width: min(560px, 100%); }
+
+/* ---------------- tela inicial: fundo animado do lago + painel de vidro ---------------- */
+#menu { background: #03121c; }
+#menuFundo { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; display: block; }
+#menu { isolation: isolate; }
+.menu-box { position: relative; background: linear-gradient(180deg, rgba(4, 26, 38, .78), rgba(2, 14, 22, .86)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(120, 220, 255, .28); box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08); border-radius: 20px; }
+.menu-versao { position: fixed; right: 14px; bottom: 10px; font-size: .78rem; opacity: .7; letter-spacing: .08em; color: #bfefff; z-index: 2; text-shadow: 0 1px 2px #000; }
+h1.logoJogo img { filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)) drop-shadow(0 0 22px rgba(60,180,255,.25)); animation: logoFlutua 5s ease-in-out infinite; }
+@keyframes logoFlutua { 0%, 100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-6px) rotate(.4deg); } }
+#menu .botoes button.grande { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 18px; border-radius: 14px; font-size: 1.05rem; border: 0;
+  box-shadow: 0 5px 0 rgba(0,0,0,.35), 0 10px 24px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35); transition: transform .12s, filter .12s, box-shadow .12s; }
+#menu .botoes button.grande:hover:not(:disabled) { transform: translateY(-2px) scale(1.015); filter: brightness(1.08); }
+#menu .botoes button.grande:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.3); }
+#menu .botoes button.grande .ic { font-size: 1.9rem; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+#menu .botoes button.grande b { display: block; letter-spacing: .08em; font-size: 1.15rem; }
+#menu .botoes button.grande small { display: block; font-weight: 500; opacity: .85; font-size: .8rem; margin-top: 2px; }
+#menu .botoes button.jogar { background: linear-gradient(180deg, #ffc23d, #f08a12); color: #3a1c00; }
+#menu .botoes button.amigos { background: linear-gradient(180deg, #49d3ff, #1386c7); color: #00243a; }
+@media (min-width: 1000px) and (min-height: 620px) {
+  #menu { place-items: center start; padding-left: 6vw; }
+  .menu-box { margin: auto 0; }
+}

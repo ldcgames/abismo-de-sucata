@@ -3,7 +3,7 @@
 // Misturado na classe Game (main.js) com Object.assign(Game.prototype, GuardioesJogo).
 import { Node } from '../engine/renderer.js';
 import { Geo, MAT, cylinder, torus, icosphere, box, sphere, lathe, noise3 } from '../engine/geometry.js';
-import { CAV, CAV_SALAO, CAV_PORTAS, CAV_BOCA_U, ESCADA, cavUV, cavXZ, cavSDF, cavTeto, chaoEscada, arenaCentro, arenaEm, ARENA, terrainHeight } from '../../shared/world.js';
+import { CAV, CAV_SALAO, CAV_PORTAS, CAV_BOCA_U, ESCADA, cavUV, cavXZ, cavSDF, cavTeto, chaoEscada, colidirEscada, arenaCentro, arenaEm, ARENA, terrainHeight } from '../../shared/world.js';
 import { GUARDIOES, VIDA_JOGADOR, CONVITE_MS, posBroca } from '../../shared/bosses.js';
 import { ESTATUA_PECAS } from '../../shared/data.js';
 import { construirCaverna, W } from '../entities/caverna.js';
@@ -84,7 +84,7 @@ export const GuardioesJogo = {
     if (y > ARENA.y - 60) {
       const k = arenaEm(x, y, z); if (k < 0) return null;
       const c = arenaCentro(k), d = Math.hypot(x - c[0], z - c[2]);
-      return d < ARENA.r + 1.4 ? ARENA.y : ARENA.y + 60;
+      return d < ARENA.r + 1.4 ? ARENA.y : ARENA.y + 3; // borda: degrau baixo (a parede de verdade é o colidir)
     }
     const [u, v] = cavUV(x, z);
     if (u < ESCADA.u0 - 1 || u > CAV_SALAO.u + CAV_SALAO.r + 3 || Math.abs(v) > CAV_SALAO.r + 3) return null;
@@ -114,6 +114,17 @@ export const GuardioesJogo = {
       if (Math.abs(lx) < 5.1 && lz < fr && lz > -4) { const k = fr - lz; const [x1, z1] = cavXZ(u + fx * k, v + fv * k); pos[0] = x1; pos[2] = z1; }
     }
     // arena: o guardião é sólido
+    colidirEscada(pos, 0.35); // muretas da escada
+    // arena: o golpe nunca joga ninguém para fora da parede nem acima do teto (antes "parede" virava chão a +60 m: ia pro céu)
+    if (pos[1] > ARENA.y - 60) {
+      const k = this.gBat ? this.gBat.arena : arenaEm(pos[0], pos[1], pos[2]);
+      if (k >= 0) {
+        const c = arenaCentro(k), dx = pos[0] - c[0], dz = pos[2] - c[2], d = Math.hypot(dx, dz) || 1, R = ARENA.r + 0.6;
+        if (d > R) { pos[0] = c[0] + dx / d * R; pos[2] = c[2] + dz / d * R; if (this.me?.voo) { this.me.voo.v[0] *= -0.3; this.me.voo.v[1] *= -0.3; } }
+        if (pos[1] > ARENA.y + ARENA.teto * 0.55) { pos[1] = ARENA.y + ARENA.teto * 0.55; if (this.me && this.me.vel[1] > 0) this.me.vel[1] = 0; }
+        if (pos[1] < ARENA.y - 1) pos[1] = ARENA.y;
+      }
+    }
     const B = this.minhaBatalhaSnap();
     if (B && this.gVis && !B.oculto && B.fase !== 'vitoria') {
       const c = arenaCentro(B.arena), bx = c[0] + this.gVis.x, bz = c[2] + this.gVis.z, R = GUARDIOES[B.nivel].raio;

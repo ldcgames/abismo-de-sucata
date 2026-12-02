@@ -7,7 +7,7 @@
 //    olhos, presas enormes, placas com faixas de perigo nas costas, broca cônica no braço direito e punho de pedra.
 // Cada um tem um esqueleto simples (quadril, tronco, cabeça, ombros, cotovelos, quadris, joelhos) animado por poses.
 import { Node } from '../engine/renderer.js';
-import { Geo, MAT, sphere, cylinder, box, rbox, torus, lathe, capsule, icosphere, noise3 } from '../engine/geometry.js';
+import { Geo, MAT, sphere, cylinder, box, rbox, torus, lathe, capsule, icosphere, noise3, tube } from '../engine/geometry.js';
 import { quat } from '../engine/math.js';
 
 const cl = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -18,6 +18,7 @@ const jit = (c, x, y, z, a = 0.12) => c.map((k) => k * (1 - a + a * 2 * (0.5 + 0
 
 // tronco de cone de a até b (pontos locais), raio r0 → r1
 function seg(g, a, b, r0, r1, cor, mat = MAT.METAL, lados = 14) {
+  lados = Math.max(lados, Math.min(36, Math.round(lados * 1.7)));
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1e-3;
   const yaw = Math.atan2(d[0], d[2]), pitch = Math.acos(cl(d[1] / L, -1, 1));
   // cilindro em Y → inclina para a direção d
@@ -26,12 +27,25 @@ function seg(g, a, b, r0, r1, cor, mat = MAT.METAL, lados = 14) {
 }
 // bolha (esfera deformada por ruído) — músculos, pedras, ombros
 function bolha(g, p, s, cor, mat = MAT.LISO, amp = 0.08, seed = 0, sub = 2) {
-  const ic = icosphere(1, sub);
-  for (let k = 0; k < ic.p.length; k += 3) { const f = 1 + amp * noise3(ic.p[k] * 2.3 + seed, ic.p[k + 1] * 2.3, ic.p[k + 2] * 2.3 - seed); ic.p[k] *= f; ic.p[k + 1] *= f; ic.p[k + 2] *= f; }
+  const ic = icosphere(1, Math.min(4, sub + 1)); // mais polígonos: superfície lisa e detalhe fino do ruído
+  for (let k = 0; k < ic.p.length; k += 3) { const f = 1 + amp * noise3(ic.p[k] * 2.3 + seed, ic.p[k + 1] * 2.3, ic.p[k + 2] * 2.3 - seed) + amp * 0.3 * noise3(ic.p[k] * 7 - seed, ic.p[k + 1] * 7, ic.p[k + 2] * 7 + seed); ic.p[k] *= f; ic.p[k + 1] *= f; ic.p[k + 2] *= f; }
   ic.recomputeNormals();
   g.put(ic, p, [0, 0, 0], s, cor, mat);
 }
-function no(R, nome, g, opts) { const n = new Node(nome); if (g && g.vcount) n.mesh = R.createMesh(g, opts); return n; }
+// desgaste: sujeira fina, escorridos verticais e manchas de ferrugem (dá "textura" sem textura)
+function desgaste(g) {
+  for (let k = 0; k < g.vcount; k++) {
+    const x = g.p[k * 3], y = g.p[k * 3 + 1], z = g.p[k * 3 + 2];
+    let f = 0.9 + 0.1 * noise3(x * 6.3, y * 6.3, z * 6.3);
+    if (noise3(x * 2.1 + 7, y * 9, z * 2.1) > 0.45) f *= 0.82; // escorrido
+    const fer = Math.max(0, noise3(x * 1.3 - 4, y * 1.3, z * 1.3 + 9) - 0.35) * 1.4; // mancha de ferrugem
+    g.c[k * 4] = (g.c[k * 4] * f) * (1 - fer) + 0.42 * fer * f;
+    g.c[k * 4 + 1] = (g.c[k * 4 + 1] * f) * (1 - fer) + 0.19 * fer * f;
+    g.c[k * 4 + 2] = (g.c[k * 4 + 2] * f) * (1 - fer) + 0.1 * fer * f;
+  }
+  return g;
+}
+function no(R, nome, g, opts) { const n = new Node(nome); if (g && g.vcount) { if (!opts?.emissive) desgaste(g); n.mesh = R.createMesh(g, opts); } return n; }
 function filho(pai, nome, x, y, z) { const n = new Node(nome); n.at(x, y, z); pai.add(n); return n; }
 
 // ====================================================================================== esqueleto genérico
@@ -97,15 +111,19 @@ function andar(ph, amp, base = {}) {
 // ====================================================================================== COLOSSO DE SUCATA
 const C = { base: [0.28, 0.215, 0.18], esc: [0.2, 0.155, 0.13], cinza: [0.42, 0.41, 0.4], cinzaE: [0.32, 0.31, 0.31], ferr: [0.47, 0.2, 0.16], ocre: [0.66, 0.5, 0.24], ouro: [0.8, 0.56, 0.2] };
 function chapa(g, p, s, rot, cor, rebites = true) {
-  g.put(rbox(s[0], s[1], s[2], Math.min(s[0], s[1], s[2]) * 0.25, 2), p, rot, 1, (x, y, z) => jit(cor, x, y, z, 0.06), MAT.PINTADO);
+  g.put(rbox(s[0], s[1], s[2], Math.min(s[0], s[1], s[2]) * 0.25, 3), p, rot, 1, (x, y, z) => jit(cor, x, y, z, 0.06), MAT.PINTADO);
   if (!rebites) return;
   // rebites nos cantos (no plano da chapa, do lado de fora)
   const q = quat.fromEuler([0, 0, 0, 1], rot[0], rot[1], rot[2]);
   const rotv = (v) => { const [x, y, z, w] = q; const ix = w * v[0] + y * v[2] - z * v[1], iy = w * v[1] + z * v[0] - x * v[2], iz = w * v[2] + x * v[1] - y * v[0], iw = -x * v[0] - y * v[1] - z * v[2]; return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x]; };
-  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const o = rotv([sx * s[0] * 0.36, sy * s[1] * 0.36, s[2] * 0.5]); g.put(sphere(Math.min(s[0], s[1]) * 0.07, 6, 4), [p[0] + o[0], p[1] + o[1], p[2] + o[2]], [0, 0, 0], 1, [0.62, 0.6, 0.56], MAT.METAL); }
+  const pts = [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]];
+  for (const [sx, sy] of pts) { const o = rotv([sx * s[0] * 0.38, sy * s[1] * 0.38, s[2] * 0.5]); g.put(sphere(Math.min(s[0], s[1]) * 0.055, 10, 7), [p[0] + o[0], p[1] + o[1], p[2] + o[2]], [0, 0, 0], [1, 1, 0.6], [0.62, 0.6, 0.56], MAT.METAL); }
+  // risco/solda no meio da chapa
+  { const o = rotv([0, 0, s[2] * 0.5]); g.put(box(s[0] * 0.7, Math.min(s[0], s[1]) * 0.02, 0.01), [p[0] + o[0], p[1] + o[1], p[2] + o[2]], rot, 1, [0.12, 0.1, 0.09], MAT.METAL); }
 }
 function engrenagem(g, p, rot, r, esp, dentes, cor, mat = MAT.METAL) {
-  const q = cylinder(r, r, esp, 28); g.put(q, p, rot, 1, cor, mat);
+  const q = cylinder(r, r, esp, 44); g.put(q, p, rot, 1, cor, mat);
+  g.put(cylinder(r * 0.35, r * 0.35, esp * 1.3, 24), p, rot, 1, cor.map((c) => c * 0.7), mat); // cubo
   const qq = quat.fromEuler([0, 0, 0, 1], rot[0], rot[1], rot[2]);
   for (let k = 0; k < dentes; k++) {
     const a = (k / dentes) * Math.PI * 2;
@@ -115,6 +133,19 @@ function engrenagem(g, p, rot, r, esp, dentes, cor, mat = MAT.METAL) {
     const o = [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
     const dg = new Geo(); dg.put(box(r * 0.26, esp, r * 0.26), [0, 0, 0], [0, -a, 0], 1, cor, mat);
     g.put(dg, [p[0] + o[0], p[1] + o[1], p[2] + o[2]], rot, 1, null, mat);
+  }
+}
+// anel de parafusos sextavados em volta de uma junta (ombro, quadril, joelho)
+function anelParafusos(g, p, r, n, cor = [0.5, 0.48, 0.45], esp = 0.1) {
+  g.put(torus(r, esp, 40, 10), p, [0, 0, 0], 1, cor.map((c) => c * 0.75), MAT.METAL);
+  for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; g.put(cylinder(esp * 0.75, esp * 0.75, esp * 0.9, 6), [p[0] + Math.cos(a) * r, p[1] + esp * 0.7, p[2] + Math.sin(a) * r], [0, a, 0], 1, cor, MAT.METAL); }
+}
+// feixe de cabos pendurados (curva em "U"), cada um de uma cor
+function cabos(g, a, b, n, queda = 0.5) {
+  const cores = [[0.12, 0.12, 0.12], [0.55, 0.15, 0.1], [0.75, 0.55, 0.15], [0.15, 0.3, 0.55]];
+  for (let c = 0; c < n; c++) {
+    const pts = []; for (let k = 0; k <= 14; k++) { const t = k / 14; pts.push([a[0] + (b[0] - a[0]) * t + (c - n / 2) * 0.07, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * (queda + c * 0.06), a[2] + (b[2] - a[2]) * t + (c % 2) * 0.05]); }
+    g.add(tube(pts, 0.045, 8), null, [...cores[c % cores.length], 1]);
   }
 }
 function construirColosso(R) {
@@ -150,6 +181,12 @@ function construirColosso(R) {
     g.put(torus(0.33, 0.07, 18, 6), [0.9, 4.4, -1.2], [0, 0, 0], 1, C.cinzaE, MAT.METAL);
     let ant = [0.9, 3.5, -0.95];
     for (let k = 1; k <= 12; k++) { const t = k / 12, a = t * Math.PI; const p = [0.9 + Math.sin(a) * 0.25 + t * 1.05, 3.5 + Math.sin(a) * 0.55 - t * 1.4, -0.95 + Math.sin(a) * 0.55 + t * 0.2]; seg(g, ant, p, 0.15, 0.15, k % 2 ? C.esc : C.base, MAT.BORRACHA, 8); ant = p; }
+    // cabos pendurados nas costas, válvulas e manômetro no peito
+    cabos(g, [-1.3, 2.6, -1.15], [1.2, 2.5, -1.15], 4, 0.6);
+    for (const [x, y] of [[-1.35, 2.55], [1.4, 1.2]]) { g.put(cylinder(0.09, 0.09, 0.3, 14), [x, y, 1.1], [Math.PI / 2, 0, 0], 1, C.cinzaE, MAT.METAL); g.put(torus(0.16, 0.035, 20, 6), [x, y, 1.27], [Math.PI / 2, 0, 0], 1, [0.7, 0.15, 0.1], MAT.METAL); }
+    g.put(cylinder(0.22, 0.22, 0.1, 28), [-0.75, 2.6, 1.08], [Math.PI / 2, 0, 0], 1, C.ouro, MAT.METAL);
+    g.put(cylinder(0.18, 0.18, 0.02, 28), [-0.75, 2.6, 1.14], [Math.PI / 2, 0, 0], 1, [0.92, 0.9, 0.82]);
+    g.put(box(0.02, 0.15, 0.01), [-0.75, 2.64, 1.16], [0, 0, -0.7], 1, [0.6, 0.1, 0.05]);
     add(rig.tronco, 'tronco_m', g);
     const ng = new Geo(); ng.put(sphere(0.44, 18, 12), [0, 1.95, 1.18], [0, 0, 0], [1, 1, 0.55], [1, 1, 1]);
     rig.nucleo = no(R, 'nucleo', ng, { color: [1, 0.62, 0.12], emissive: [1, 0.55, 0.08], glow: 2.8, castShadow: false }); rig.tronco.add(rig.nucleo);
@@ -181,6 +218,8 @@ function construirColosso(R) {
       g.put(cylinder(0.16, 0.16, 0.4, 10), [s * 1.0, 0.5, -0.2], [0, 0, Math.PI / 2], 1, C.esc, MAT.METAL);
     }
     seg(g, [0, -0.2, 0], [0, -d.braco, 0], 0.62, 0.55, B(C.base), MAT.PINTADO, 16);
+    anelParafusos(g, [0, -0.35, 0], 0.68, 12);
+    cabos(g, [s * 0.55, -0.3, -0.55], [s * 0.5, -1.2, -0.5], 3, 0.25);
     chapa(g, [s * 0.12, -0.75, 0.52], [0.65, 0.65, 0.1], [0, 0, 0], L === 'E' ? C.cinza : C.ferr);
     add(rig.ombro[L], 'ombro_m' + L, g);
     const ga = new Geo();
@@ -208,6 +247,7 @@ function construirColosso(R) {
     const g = new Geo();
     bolha(g, [0, -0.1, 0], [0.75, 0.62, 0.75], B(C.esc), MAT.PINTADO, 0.04, s);
     seg(g, [0, -0.1, 0], [0, -d.coxa, 0], 0.72, 0.62, B(C.base), MAT.PINTADO, 16);
+    anelParafusos(g, [0, -0.3, 0], 0.76, 12);
     chapa(g, [0, -0.65, 0.66], [0.85, 0.8, 0.12], [0, 0, 0], s > 0 ? C.cinza : C.ocre);
     add(rig.coxa[L], 'coxa_m' + L, g);
     const gc = new Geo();
