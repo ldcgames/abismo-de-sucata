@@ -1111,9 +1111,11 @@ class Game {
   }
 
   sairParaMenu() {
-    try { this.net.close(); } catch { /* */ }
+    // online: avisa o servidor (ele salva e manda a cópia) e só depois fecha a conexão
+    let espera = 250;
+    try { if (this.net.mode === 'online' && this.net.ws?.readyState === 1) { this.net.fechado = true; this.net.enviar({ t: 'sair' }); espera = 900; setTimeout(() => { try { this.net.ws.close(); } catch { /* */ } }, 800); } else this.net.close(); } catch { /* */ }
     const q = new URLSearchParams(location.search); q.delete('auto'); q.delete('sala');
-    setTimeout(() => { location.href = location.pathname + (q.toString() ? '?' + q : ''); }, 250);
+    setTimeout(() => { location.href = location.pathname + (q.toString() ? '?' + q : ''); }, espera);
   }
 
   // ------------------------------------------------------------ lixo da margem

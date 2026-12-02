@@ -37,7 +37,7 @@ export class Pausa {
     el.addEventListener('click', (e) => { if (e.target === el) this.fechar(); });
   }
   get aberto() { return !this.el.hidden; }
-  abrir(tela = 'menu') { this.tela = tela; this.el.hidden = false; this.g.input.unlock(); this.render(); }
+  abrir(tela = 'menu') { this.tela = tela; this.confirmaSair = false; this.el.hidden = false; this.g.input.unlock(); this.render(); }
   fechar() { this.el.hidden = true; this.tela = null; }
   salvar() { salvarConfig(this.cfg); }
   aplicar() { this.g.aplicarConfig(this.cfg); this.salvar(); }
@@ -47,6 +47,7 @@ export class Pausa {
       el.innerHTML = `<div class="pausa-box"><h2>Pausa</h2>
         <button class="grande" data-a="continuar">▶ Continuar</button>
         <button class="grande" data-a="config">⚙ Configurações</button>
+        ${this.confirmaSair ? `<div class="sair-conf"><p>Voltar para a tela inicial? Seu progresso fica salvo.</p><div class="linha-bts"><button data-a="naosair">Cancelar</button><button class="perigo" data-a="simsair">🚪 Sair</button></div></div>` : `<button class="grande sair" data-a="sair">🚪 Sair para a tela inicial</button>`}
         <label class="streamer"><input type="checkbox" data-a="streamer" ${c.streamer ? 'checked' : ''}> Ocultar código da sala <small>(modo streamer)</small></label>
         <p class="nota">ESC volta para o jogo</p></div>`;
     } else {
@@ -65,6 +66,9 @@ export class Pausa {
     }
     el.querySelectorAll('[data-a="continuar"]').forEach((b) => (b.onclick = () => this.fechar()));
     el.querySelectorAll('[data-a="config"]').forEach((b) => (b.onclick = () => { this.tela = 'config'; this.render(); }));
+    el.querySelectorAll('[data-a="sair"]').forEach((b) => (b.onclick = () => { this.confirmaSair = true; this.render(); }));
+    el.querySelectorAll('[data-a="naosair"]').forEach((b) => (b.onclick = () => { this.confirmaSair = false; this.render(); }));
+    el.querySelectorAll('[data-a="simsair"]').forEach((b) => (b.onclick = () => { b.disabled = true; b.textContent = 'Saindo…'; this.g.sairParaMenu(); }));
     el.querySelectorAll('[data-a="voltar"]').forEach((b) => (b.onclick = () => { this.tela = 'menu'; this.render(); }));
     el.querySelectorAll('[data-a="streamer"]').forEach((b) => (b.onchange = () => { c.streamer = b.checked; this.aplicar(); }));
     el.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { c.grafico = b.dataset.g; this.aplicar(); this.render(); }));

@@ -409,3 +409,8 @@ table.rank td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 
 table.rank td:first-child { width: 3.2em; color: #c9b98f; font-weight: 800; }
 table.rank td.num { text-align: right; color: #9fe09a; font-weight: 700; }
 table.rank tr.eu td { background: rgba(255, 214, 90, 0.22); color: #ffe9a3; }
+/* ESC: sair para a tela inicial */
+.pausa-box button.grande.sair { background: #7a2e27; border-color: #e0715e; color: #ffe3dc; }
+.pausa-box .sair-conf { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(190, 60, 50, 0.16); border: 1px solid rgba(230, 110, 90, 0.5); }
+.pausa-box .sair-conf p { margin: 0 0 8px; }
+.pausa-box button.perigo { background: #b8443a; color: #fff; }
