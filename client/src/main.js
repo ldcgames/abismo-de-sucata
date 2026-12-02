@@ -709,14 +709,7 @@ class Game {
     }
     // envia estado (15 Hz)
     this.sendAcc = (this.sendAcc || 0) + dt;
-    if (this.sendAcc > 1 / 15) {
-      this.sendAcc = 0;
-      this.net.sendState({
-        pos: this.me.pos.map((v) => +v.toFixed(3)), rot: +this.me.yaw.toFixed(3), modo: this.me.modo, anim: this.animNome(), veic: this.estadoVeiculo(), arma: this.me.modo === 'terra' ? this.me.arma : null, mic: !!this.voz?.ligado,
-        sub: { pos: this.sub.pos.map((v) => +v.toFixed(3)), rot: +this.sub.yaw.toFixed(3), pitch: +this.sub.pitchVis.toFixed(3), luz: this.sub.luzes, estado: this.crane.estado, braco: this.bracoAnim ? 1 : 0, gancho: this.crane.ganchoY || 0 },
-        pescaVis: this.pesca.bobber ? { b: this.pesca.bobber.map((v) => +v.toFixed(2)), e: this.pesca.estado } : null,
-      });
-    }
+    if (this.sendAcc > 1 / 15) this.enviarEstado();
     // HUD
     const zona = this.me.modo === 'terra' ? (estaNaEstacao({ slot: this.slot, modo: 'terra', pos: this.me.pos }) ? stationById(this.slot).nome : 'Margem do lago') : depthZone(-this.sub.pos[1]).nome;
     this.ui.hud(p, { hora: hourOfDay(this.worldTime), noite: isNight(hourOfDay(this.worldTime)), zona, rede: this.net.mode === 'solo' ? 'Solo (salvo no navegador)' : (this.streamer ? (this.net.status || '').replace(this.net.code, '••••••') : (this.net.status || '')), fps: DEBUG || params.has('fps') ? this.fps : 0, ranking: this.rankingHtml() });
@@ -724,6 +717,14 @@ class Game {
     this.cel?.atualizar();
     if (this.camOverride) this.setCam(this.camOverride.pos, this.camOverride.alvo, this.camOverride.fov || 1.0);
     this.audio.update(dt, { camDepth: -this.cam.pos[1], vento: 0.3, dia: env ? env.day : 1, motor: { on: this.me.modo === 'sub' && this.crane.estado === 'livre', thr: this.sub.thrust }, estresse: this.sub.estresse });
+  }
+  enviarEstado() {
+      this.sendAcc = 0;
+      this.net.sendState({
+        pos: this.me.pos.map((v) => +v.toFixed(3)), rot: +this.me.yaw.toFixed(3), modo: this.me.modo, anim: this.animNome(), veic: this.estadoVeiculo(), arma: this.me.modo === 'terra' ? this.me.arma : null, mic: !!this.voz?.ligado,
+        sub: { pos: this.sub.pos.map((v) => +v.toFixed(3)), rot: +this.sub.yaw.toFixed(3), pitch: +this.sub.pitchVis.toFixed(3), luz: this.sub.luzes, estado: this.crane.estado, braco: this.bracoAnim ? 1 : 0, gancho: this.crane.ganchoY || 0 },
+        pescaVis: this.pesca.bobber ? { b: this.pesca.bobber.map((v) => +v.toFixed(2)), e: this.pesca.estado } : null,
+      });
   }
   animNome() { if (this.me.escorrega) return 'escorrega'; if (this.me.mirando || this.me.mirandoLixo) return 'mira'; if (this.me.emote) return 'emote' + this.me.emote.i; return this.me.modo === 'nadando' ? 'nado' : Math.hypot(this.me.vel[0], this.me.vel[2]) > 3.5 ? 'corre' : Math.hypot(this.me.vel[0], this.me.vel[2]) > 0.3 ? 'anda' : 'parado'; }
   naEstacao() {
@@ -892,7 +893,13 @@ class Game {
     const d = this.camDistAtual;
     const pos = [alvo[0] + dir[0] * d, alvo[1] + dir[1] * d, alvo[2] + dir[2] * d];
     // em terra ou nadando a câmera fica sempre acima da linha d'água (sem piscar entre dentro e fora)
-    const minY = Math.max(0.45, this.groundAt(pos[0], pos[2]) + 0.3);
+    // chão embaixo da câmera, na altura DELA. Na caverna/arena, "parede" (FY+60) não é chão: lá o piso é o da caverna
+    // (antes a parede virava chão e a câmera era jogada para cima do morro, mostrando o mapa de cima)
+    let chaoCam;
+    const hcg = this.gCav ? this.chaoGuardioes(pos[0], pos[2], pos[1]) : null;
+    if (hcg !== null) chaoCam = hcg >= CAV.FY + 59 && hcg < ARENA.y - 100 ? CAV.FY : hcg >= ARENA.y + 59 ? ARENA.y : hcg;
+    else chaoCam = this.groundAt(pos[0], pos[2], pos[1]);
+    const minY = Math.max(0.45, chaoCam + 0.3);
     if (pos[1] < minY) pos[1] = minY;
     this.fovAtual = damp(this.fovAtual || 1.05, this.zoom ? 0.3 : 1.05, 14, dt);
     this.setCam(pos, alvo, this.fovAtual);

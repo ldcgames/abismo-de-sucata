@@ -178,7 +178,13 @@ export const GuardioesJogo = {
   ligarPainelPorta(corpo) {
     corpo.querySelectorAll('[data-gsel]').forEach((c) => (c.onchange = () => { if (c.checked && this.gSel.size < 4) this.gSel.add(c.dataset.gsel); else this.gSel.delete(c.dataset.gsel); this.ui.render(); }));
     const enviar = async (convidar) => {
-      const r = await this.acao({ tipo: 'guardiao_porta', nivel: this.gPorta, convidar });
+      // manda a posição de agora antes do pedido (a sala confere se está na porta); se a sala ainda tiver a posição velha,
+      // espera ela aceitar a nova e tenta de novo, sem mostrar erro à toa
+      const pedir = async () => { this.enviarEstado(); await new Promise((ok) => setTimeout(ok, 150)); return this.net.action({ tipo: 'guardiao_porta', nivel: this.gPorta, convidar }); };
+      let { res: r, perfil } = await pedir();
+      for (let k = 0; k < 2 && !r?.ok && /perto da porta/.test(r?.msg || ''); k++) { await new Promise((ok) => setTimeout(ok, 900)); ({ res: r, perfil } = await pedir()); }
+      if (perfil) this.perfil = perfil;
+      if (!r?.ok) { this.ui.aviso(r?.msg || 'Ação recusada', 'ruim'); this.audio.erro(); this.ui.render(); return; }
       if (r?.ok && r.msg) this.ui.aviso(r.msg, 'info', 5000);
       if (!r?.ok) return;
       if (!convidar || (Array.isArray(convidar) && !convidar.length)) this.ui.fechar();

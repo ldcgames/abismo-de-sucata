@@ -93,7 +93,13 @@ export class Room {
       } else if (atordoado && !empurrado && pl.modo === 'terra' && salto > 0.35) {
         ev.push({ t: 'corrigir', slot, pos: pl.pos }); // alvo atordoado não pode andar
       } else if (salto / dt < 40 || salto < 3 || (trocaModo && (salto < 30 || Math.hypot(s.pos[0] - pl.sub.pos[0], s.pos[2] - pl.sub.pos[2]) < 30))) {
-        pl.pos = s.pos;
+        pl.pos = s.pos; pl.recusaDesde = 0;
+      } else if (!pl.recusaDesde) {
+        pl.recusaDesde = now;
+      } else if (now - pl.recusaDesde > 1500) {
+        // o navegador insiste na mesma posição (saiu do carro longe, voltou de aba, travou...): a sala aceita em vez de ficar
+        // com uma posição velha para sempre (antes isso fazia a porta da caverna dizer "chegue perto" estando na frente dela)
+        pl.pos = s.pos; pl.recusaDesde = 0;
       }
     }
     if (num(s.rot)) pl.rot = s.rot;

@@ -12,6 +12,7 @@ import { Room } from '../shared/room.js';
 import { Store, assinar, copiaValida } from './store.js';
 import { progresso, migrateProfile } from '../shared/rules.js';
 import { CORES_JOGADOR } from '../shared/data.js';
+import { testeCair } from '../shared/bosses.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..');
@@ -360,6 +361,7 @@ async function handle(ws, m) {
       if (m.armas) { ws.profile.armas.sniper = true; ws.profile.municao.sniper = 40; ws.profile.armas.bazuca = true; ws.profile.municao.bazuca = 12; send(ws, { t: 'perfil', perfil: ws.profile }); }
       const B = pl?.batalha && ws.entry.room.guardioes.lista.get(pl.batalha);
       if (B && Number.isFinite(m.hp)) B.hp = m.hp;
+      if (B && m.cair) { const ev = testeCair(ws.entry.room.guardioes, ws.slot, ws.entry.room.players, Date.now()); if (ev.length) broadcast(ws.entry, { t: 'ev', ev }); }
     } return;
     case 'teste_dinheiro': if (process.env.ABISMO_TESTE === '1' && ws.profile && Number.isFinite(m.v)) { ws.profile.dinheiro = m.v; send(ws, { t: 'perfil', perfil: ws.profile }); } return;
     case 'voz': {

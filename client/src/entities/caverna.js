@@ -6,6 +6,7 @@ import { Geo, MAT, sphere, cylinder, box, rbox, icosphere, torus, lathe } from '
 import { CAV, CAV_SALAS, CAV_SALAO, CAV_PORTAS, CAV_BOCA_U, ESCADA, alturaEscada, cavXZ, cavSDF, cavYaw, terrainHeight, noise3 } from '../../shared/world.js';
 import { GUARDIOES } from '../../shared/bosses.js';
 import { textQuad } from './station.js';
+import { terrainColor } from '../world/terrain.js';
 
 const FY = CAV.FY;
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -35,7 +36,7 @@ export function corRocha(x, y, z, extra = 0) {
 // ------------------------------------------------------------------ casca: chão + domo (uma superfície fechada)
 function casca() {
   const g = new Geo(), PASSO = 0.7;
-  const u0 = UF + 0.25, u1 = CAV_SALAO.u + CAV_SALAO.r + 1.6, v0 = -CAV_SALAO.r - 1.6, v1 = CAV_SALAO.r + 1.6;
+  const u0 = UF - 0.7, u1 = CAV_SALAO.u + CAV_SALAO.r + 1.6, v0 = -CAV_SALAO.r - 1.6, v1 = CAV_SALAO.r + 1.6;
   const NU = Math.ceil((u1 - u0) / PASSO), NV = Math.ceil((v1 - v0) / PASSO);
   const alt = (u, v) => 0.3 + 0.7 * (0.5 + 0.5 * noise3(u * 0.21, 3.1, v * 0.21));
   const pts = [];
@@ -43,10 +44,12 @@ function casca() {
     const row = [];
     for (let j = 0; j <= NV; j++) {
       const u = Math.min(u1, u0 + i * PASSO), v = v0 + j * PASSO;
-      const al = alt(u, v), d = cavSDF(u, v) - al, dF = cavSDF(u, v);
+      const uS = Math.max(u, UF + 0.3); // antes do paredão o túnel só continua reto (o perfil do arco)
+      const al = alt(uS, v), d = cavSDF(uS, v) - al, dF = cavSDF(uS, v);
       let chao = FY + (dF > -2.2 ? Math.min(2.2, dF + 2.2) * 0.2 : 0) + noise3(u * 0.8, 0, v * 0.8) * 0.04;
       if (dF > -0.45) chao += Math.max(0, dF + 0.45) * 0.5;
-      let teto = FY + tetoVis(u, v, al);
+      if (u < UF + 1.25 && dF < -0.45) chao = FY - 0.08; // embaixo do patamar da escada
+      let teto = FY + tetoVis(uS, v, al);
       const k = cl(-d / 2.5, 0, 1);
       teto -= (0.55 + 0.5 * noise3(u * 0.31, 7, v * 0.31) + 0.25 * noise3(u * 1.3, 9, v * 1.3)) * k * 1.1;
       teto = Math.max(teto, chao);
@@ -84,31 +87,43 @@ function casca() {
 
 // ------------------------------------------------------------------ paredão com o arco da entrada + teto de pedra
 const ARCO_H = 5.6, ARCO_V = 3.6;
+function smoothP(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 function arcoV(h) { return h >= ARCO_H ? 0 : ARCO_V * Math.sqrt(Math.max(0, 1 - (h / ARCO_H) ** 2)); }
 export function alturaTetoBoca(v) { const [x, z] = cavXZ(UF + 0.8, v); return Math.max(terrainHeight(x, z) + 0.8, FY + 8.8 + Math.abs(v) * 0.12); }
 function paredao() {
   const g = new Geo();
-  const VW = 11, LIN = 24, COL = 16;
+  const VW = 12, LIN = 26, COL = 18;
   const rows = [];
   for (let r = 0; r <= LIN; r++) {
     const row = [];
     for (let c = 0; c <= COL * 2 + 1; c++) {
       const esq = c <= COL, t = esq ? c / COL : (c - COL - 1) / COL;
       const vGuess = esq ? -VW + t * VW : t * VW;
-      const topo = alturaTetoBoca(vGuess);
       const base = Math.min(FY - 0.5, terrainHeight(...cavXZ(UF - 1, vGuess)) - 0.5);
+      // nas pontas o paredão vai baixando e some no morro (sem "asas" retas)
+      const ponta = smoothP(VW - 5, VW, Math.abs(vGuess));
+      const topo = alturaTetoBoca(vGuess) * (1 - ponta) + (base + 2.2) * ponta;
       const y = base + (topo - base + 0.4) * (r / LIN);
       const a = y < FY ? (esq ? 0 : 0) : arcoV(y - FY);
       const aa = y < FY - 0.02 ? ARCO_V : a;
       const v = esq ? -VW + t * (VW - aa) : aa + t * (VW - aa);
       const borda = Math.min(Math.abs(Math.abs(v) - aa), Math.max(0, y - FY) + 0.6, 2.5) / 2.5;
       const dsp = (0.35 + 0.9 * (0.5 + 0.5 * noise3(v * 0.4, y * 0.4, 1))) * (0.35 + 0.65 * borda) + noise3(v * 1.6, y * 1.6, 3) * 0.18;
-      const [x, z] = cavXZ(UF - dsp, v);
+      // acima do arco o paredão deita para trás (encosta de pedra) e as bordas entram no morro: a borda some dentro do terreno
+      const entra = 2.6 * smoothP(0.72, 1, Math.max(r / LIN, Math.abs(vGuess) / VW));
+      const [x, z] = cavXZ(UF - dsp + Math.max(0, y - FY - ARCO_H) * 0.3 + entra, v);
       row.push([x, y, z]);
     }
     rows.push(row);
   }
-  for (let r = 0; r <= LIN; r++) for (const p of rows[r]) { g.p.push(...p); g.n.push(-CAV.d[0], 0, -CAV.d[1]); g.u.push(p[0] * 0.3, p[1] * 0.3, MAT.ROCHA, 0); g.c.push(...corRocha(p[0], p[1], p[2], 0.05), 0); }
+  // cor: rocha perto do arco, e vai virando a cor do morro nas bordas (o paredão "nasce" do morro, sem parecer um pano jogado)
+  for (let r = 0; r <= LIN; r++) for (const p of rows[r]) {
+    g.p.push(...p); g.n.push(-CAV.d[0], 0, -CAV.d[1]); g.u.push(p[0] * 0.3, p[1] * 0.3, MAT.ROCHA, 0);
+    const v = p[0] * CAV.s[0] + p[2] * CAV.s[1];
+    const borda = Math.max(r / LIN, Math.abs(v) / VW), k = 0.3 + 0.7 * smoothP(0.55, 1, borda);
+    const tc = terrainColor(p[0], p[1], p[2], 0.55);
+    g.c.push(...mixc(corRocha(p[0], p[1], p[2], 0.12), [tc[0], tc[1], tc[2]], k), 0);
+  }
   const N = COL * 2 + 2;
   for (let r = 0; r < LIN; r++) for (let c = 0; c < N - 1; c++) {
     if (c === COL) continue;
@@ -130,11 +145,12 @@ function tetoBoca() {
     const u = uA + i * P, v = vA + j * P; const [x, z] = cavXZ(u, v);
     let y = Math.max(terrainHeight(x, z), u < UF + 3 ? alturaTetoBoca(v) : 0, FY + 8.6);
     y += 0.25 + noise3(u * 0.5, 2, v * 0.5) * 0.35;
-    g.p.push(x, y, z); g.n.push(0, 1, 0); g.u.push(u * 0.3, v * 0.3, MAT.ROCHA, 0);
-    g.c.push(...mixc(corRocha(x, y, z, 0.1), [0.3, 0.33, 0.2], 0.3), 0);
+    g.p.push(x, y, z); g.n.push(0, 1, 0); g.c.push(1, 1, 1, 0);
   }
   for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + 1, c = a + NV + 1, d = c + 1; g.i.push(a, b, c, b, d, c); }
   g.recomputeNormals();
+  // mesma cor do morro em volta (antes era uma placa cinza/ferrugem que aparecia de longe)
+  for (let k = 0; k < g.p.length / 3; k++) { const c = terrainColor(g.p[k * 3], g.p[k * 3 + 1], g.p[k * 3 + 2], g.n[k * 3 + 1]); g.c[k * 4] = c[0]; g.c[k * 4 + 1] = c[1]; g.c[k * 4 + 2] = c[2]; g.c[k * 4 + 3] = 0; }
   return g;
 }
 // o terreno tira os quadrados que ficam inteiros atrás do paredão (a boca e o teto de pedra ocupam o lugar)
@@ -143,6 +159,13 @@ export function buracoBoca(x0, z0, x1, z1) {
   return true;
 }
 
+// só no desenho: os vértices logo atrás do paredão, na faixa do arco, descem para baixo do chão da caverna.
+// Assim nenhum triângulo do terreno que cruza o paredão sobe atravessando a boca (o teto de pedra cobre por cima).
+export function baixoBoca(x, z, y) {
+  const u = x * CAV.d[0] + z * CAV.d[1] - CAV.R0, v = x * CAV.s[0] + z * CAV.s[1];
+  if (u > UF + 0.1 && u < UF + 6.5 && Math.abs(v) < ARCO_V + 3.5) return Math.min(y, FY - 0.4);
+  return y;
+}
 // ------------------------------------------------------------------ peças soltas
 function pedra(g, u, y, v, r, achat = 0.75, seed = 0, cor = null) {
   const ic = icosphere(1, 2);
@@ -201,7 +224,7 @@ function escada(g, luzes) {
     }
   }
   // patamar na frente da boca
-  { const u0 = E.u1, u1 = UF + 0.4, um = (u0 + u1) / 2, [x, z] = cavXZ(um, 0); const hb = FY - terrainHeight(x, z) + 0.6; g.put(rbox(E.meia * 2 + 1.2, hb, u1 - u0 + 0.1, 0.05), [x, FY - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.4), MAT.CONCRETO); }
+  { const u0 = E.u1, u1 = UF + 1.2, um = (u0 + u1) / 2, [x, z] = cavXZ(um, 0); const hb = FY - terrainHeight(x, z) + 0.6; g.put(rbox(E.meia * 2 + 1.2, hb, u1 - u0 + 0.1, 0.05), [x, FY - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.4), MAT.CONCRETO); }
   // pilares com tochas no pé e no alto da escada
   for (const [u, h] of [[E.u0 - 0.2, alturaEscada(E.u0 + 0.1)], [E.u1 - 0.3, FY]]) for (const s of [-1, 1]) {
     const [x, z] = cavXZ(u, s * (E.meia + 0.4));
@@ -274,7 +297,7 @@ export function construirCaverna(R) {
   // casca, paredão e teto de pedra
   const sh = new Node('casca'); sh.mesh = R.createMesh(casca(), { rough: 0.95, doubleSide: true, castShadow: false }); dentro.add(sh);
   const pd = new Node('paredao'); pd.mesh = R.createMesh(paredao(), { rough: 0.95, doubleSide: true, castShadow: false }); root.add(pd);
-  const tb = new Node('tetoBoca'); tb.mesh = R.createMesh(tetoBoca(), { rough: 0.95, castShadow: false }); root.add(tb);
+  const tb = new Node('tetoBoca'); tb.mesh = R.createMesh(tetoBoca(), { rough: 0.95, castShadow: false, kind: MAT.TERRENO }); root.add(tb);
   // escada, escoras do túnel, pedras e estalactites
   const ge = new Geo(); // escada e pilares (aparecem de longe)
   escada(ge, luzes);

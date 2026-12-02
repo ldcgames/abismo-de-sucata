@@ -851,7 +851,7 @@ test('corrida de carro: volta no lago pelos checkpoints em ordem; vencedor +500,
 
 // ------------------------------------------------------------------ guardiões da caverna
 import { GUARDIOES, VIDA_JOGADOR } from '../shared/bosses.js';
-import { CAV, CAV_PORTAS, cavXZ, cavUV, arenaCentro, ARENA, chaoEscada, ESCADA, alturaEscada, naCaverna } from '../shared/world.js';
+import { CAV, CAV_PORTAS, cavXZ, cavUV, arenaCentro, ARENA, chaoEscada, ESCADA, alturaEscada, naCaverna, CAV_BOCA_U } from '../shared/world.js';
 const naPorta = (pl, nivel) => { const P = CAV_PORTAS.find((p) => p.nivel === nivel); const [x, z] = cavXZ(P.uf, P.vf); pl.modo = 'terra'; pl.pos = [x, CAV.FY, z]; };
 const tickAte = (r, t0, t1, passo = 50) => { const ev = []; for (let t = t0; t <= t1; t += passo) ev.push(...r.tick(t, passo / 1000)); return ev; };
 
@@ -864,6 +864,26 @@ test('caverna: escada com degraus que dá para subir, túnel e salão com as 3 p
   const [xe, ze] = cavXZ(-20, 0); assert.ok(chaoEscada(xe, ze) > terrainHeight(xe, ze) - 0.05, 'a escada fica por cima do morro');
   for (const P of CAV_PORTAS) { const [x, z] = cavXZ(P.uf, P.vf); assert.ok(naCaverna(x, CAV.FY + 1, z), 'frente da porta dentro do salão ' + P.nivel); }
   const [xm, zm] = cavXZ(21, 0); assert.ok(terrainHeight(xm, zm) > CAV.FY + 20, 'o morro cobre o salão');
+});
+
+test('caverna: portas viradas para o centro do salão e a boca do arco sem morro no meio', () => {
+  for (const P of CAV_PORTAS) {
+    // frente da porta no mundo (sin, cos do yaw + 180°) aponta para o centro do salão
+    const [px, pz] = cavXZ(P.u, P.v), [cx, cz] = cavXZ(21, 0);
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), dx = cx - px, dz = cz - pz, d = Math.hypot(dx, dz);
+    assert.ok((fx * dx + fz * dz) / d > 0.99, 'porta ' + P.nivel + ' olha para o centro');
+  }
+  // na frente do paredão, na largura do arco, o chão não passa da altura do chão da caverna
+  for (let u = CAV_BOCA_U - 6; u <= CAV_BOCA_U; u += 0.5) for (let v = -4.5; v <= 4.5; v += 0.5) { const [x, z] = cavXZ(u, v); assert.ok(terrainHeight(x, z) <= CAV.FY + 0.45, `morro na boca u=${u} v=${v}`); }
+});
+
+test('sala: posição recusada (salto grande) não fica velha para sempre', () => {
+  const r = mkRoom(); r.join(np('a'), 'N', T0); const A = r.players.get('N'); A.ultimoEstado = T0;
+  const longe = [A.pos[0] + 200, A.pos[1], A.pos[2]];
+  r.setState('N', { pos: longe, modo: 'terra' }, T0 + 66);
+  assert.notDeepEqual(A.pos, longe, 'o salto é recusado na hora');
+  for (let t = 132; t <= 1700; t += 66) r.setState('N', { pos: longe, modo: 'terra' }, T0 + t);
+  assert.deepEqual(A.pos, longe, 'insistindo por 1,5 s a sala aceita');
 });
 
 test('guardiões: porta sozinho, batalha na arena, golpes, morte volta para a base', () => {

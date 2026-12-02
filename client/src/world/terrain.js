@@ -1,5 +1,5 @@
 // Terreno, margem, montanhas, fenda abissal, cavernas, rochas e naufrágios.
-import { buracoBoca } from '../entities/caverna.js';
+import { buracoBoca, baixoBoca } from '../entities/caverna.js';
 import { Geo, lathe, icosphere, tube, cylinder, rbox, box, sphere, capsule, torus, noisy, MAT } from '../engine/geometry.js';
 import { Node } from '../engine/renderer.js';
 import { m4, quat } from '../engine/math.js';
@@ -11,7 +11,7 @@ const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[
 const sat = (x) => Math.max(0, Math.min(1, x));
 const ss = (a, b, x) => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
-function terrainColor(x, y, z, ny) {
+export function terrainColor(x, y, z, ny) {
   const r = Math.hypot(x, z);
   const n = fbm2(x * 0.05, z * 0.05, 3), n2 = fbm2(x * 0.3, z * 0.3, 2);
   const slope = 1 - ny;
@@ -47,6 +47,7 @@ function grid(x0, z0, size, step, opts = {}) {
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
     const x = x0 + j * step, z = z0 + i * step;
     let y = terrainHeight(x, z) + (opts.drop || 0);
+    if (opts.alt) y = opts.alt(x, z, y);
     idx[i * (N + 1) + j] = g.vcount;
     g.p.push(x, y, z); g.n.push(0, 1, 0); g.c.push(1, 1, 1, 1);
   }
@@ -80,7 +81,7 @@ export function buildTerrain(R, quality) {
     for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) if (Math.hypot(x - SHAFT_C.x, z - SHAFT_C.z) >= lim) return false;
     return true;
   };
-  const inner = grid(-420, -420, 840, step, { skip: (x0, z0, x1, z1) => holeSkip(x0, z0, x1, z1) || buracoBoca(x0, z0, x1, z1) });
+  const inner = grid(-420, -420, 840, step, { skip: (x0, z0, x1, z1) => holeSkip(x0, z0, x1, z1) || buracoBoca(x0, z0, x1, z1), alt: baixoBoca });
   root.add(Object.assign(new Node('terreno_interno'), { mesh: R.createMesh(inner, { rough: 0.95, castShadow: false, kind: MAT.TERRENO }) }));
   const outer = grid(-1000, -1000, 2000, 10, { drop: -0.4, skip: (x0, z0, x1, z1) => Math.max(Math.abs(x0), Math.abs(x1)) < 395 && Math.max(Math.abs(z0), Math.abs(z1)) < 395 });
   root.add(Object.assign(new Node('terreno_externo'), { mesh: R.createMesh(outer, { rough: 1, castShadow: false, kind: MAT.TERRENO }) }));

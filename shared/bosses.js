@@ -77,7 +77,7 @@ export function acaoGuardiao(G, a, ctx) {
     for (const L of G.lobbies.values()) if (L.host === slot || L.aceitos.has(slot)) return fail('Você já está esperando outra batalha');
     const P = CAV_PORTAS.find((p) => p.nivel === a.nivel);
     const [u, v] = cavUV(pl.pos[0], pl.pos[2]);
-    if (Math.hypot(u - P.uf, v - P.vf) > 5.5 || Math.abs(pl.pos[1] - CAV.FY) > 3) return fail('Chegue perto da porta');
+    if (Math.hypot(u - P.uf, v - P.vf) > 7 || Math.abs(pl.pos[1] - CAV.FY) > 4) return fail('Chegue perto da porta');
     // quem pode ser convidado: conectado, fora de batalha e de outra espera
     const ocupado = (s) => { const o = players.get(s); if (!o || !o.conectado || o.batalha) return true; for (const L of G.lobbies.values()) if (L.host === s || L.aceitos.has(s)) return true; return false; };
     let quer = a.convidar === 'todos' ? [...players.keys()] : Array.isArray(a.convidar) ? a.convidar : [];
@@ -155,6 +155,11 @@ function morrer(B, s, o, now, ev) {
     const st = stationById(s); if (st) o.pos = [st.pad[0] - st.dir[0] * 6, 1.6, st.pad[1] - st.dir[1] * 6];
   }
   ev.push({ t: 'guardiao_morreu', id: B.id, slot: s, nome: P.nome });
+}
+// só para testes automáticos (o servidor só chama com ABISMO_TESTE=1): o jogador cai e sai da batalha
+export function testeCair(G, slot, players, now) {
+  const o = players.get(slot); const B = o?.batalha && G.lista.get(o.batalha); if (!B) return [];
+  const ev = []; morrer(B, slot, o, now, ev); return ev;
 }
 function vivos(B, players) { return [...B.part].filter(([s, P]) => P.vivo && players.get(s)?.conectado); }
 

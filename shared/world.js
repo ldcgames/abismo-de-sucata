@@ -135,7 +135,10 @@ CAV.d = [Math.cos(CAV.ang), Math.sin(CAV.ang)];
 CAV.s = [-CAV.d[1], CAV.d[0]];
 export function cavUV(x, z) { return [x * CAV.d[0] + z * CAV.d[1] - CAV.R0, x * CAV.s[0] + z * CAV.s[1]]; }
 export function cavXZ(u, v) { const r = CAV.R0 + u; return [CAV.d[0] * r + CAV.s[0] * v, CAV.d[1] * r + CAV.s[1] * v]; }
-export function cavYaw(yawLocal) { return yawLocal + Math.atan2(CAV.d[0], CAV.d[1]); } // ângulo local (0 = +u) → yaw do mundo (frente = (sin, cos))
+// ângulo local (0 = +u, positivo = para +v) → yaw do mundo (frente = (sin, cos)).
+// Atenção: +v fica à DIREITA de quem olha para +u, então o yaw do mundo DIMINUI quando o ângulo local cresce
+// (antes estava somando: as portas dos lados saíam viradas de lado, para fora da parede)
+export function cavYaw(yawLocal) { return Math.atan2(CAV.d[0], CAV.d[1]) - yawLocal; }
 function sdBox2(px, pz, hx, hz) { const dx = Math.abs(px) - hx, dz = Math.abs(pz) - hz; return Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0); }
 // salas: [sdf(u,v), altura máxima do teto, "raio" do domo (de onde a parede começa a subir até o topo)]
 export const CAV_SALAO = { u: 21, r: 15.5 };
@@ -177,12 +180,19 @@ function cavTerreno(x, z, h) {
   const d = cavSDF(u, v);
   if (d < 18) { const cob = CAV.FY + 9.5 + Math.max(0, -d) * 0.35 - Math.max(0, d) * 0.4; const w = (1 - smooth(0, 18, d)) * smooth(-17.5, -12.5, u); if (cob > h) h = h + (cob - h) * w; }
   // 2) corte da escada (os degraus ficam num entalhe do morro; a boca tem um patamar)
+  // na frente do paredão o morro vira um patamar no nível do chão da caverna: o arco fica limpo, sem morro passando na boca
+  if (u < CAV_BOCA_U + 0.4) {
+    const wc = (1 - smooth(8.5, 12.5, Math.abs(v))) * (1 - smooth(CAV_BOCA_U - 0.6, CAV_BOCA_U + 0.4, u));
+    if (wc > 0 && h > CAV.FY + 0.4) h = h + (CAV.FY + 0.4 - h) * wc;
+  }
   if (u < CAV_BOCA_U + 0.6) {
     const wu = smooth(-33, -27.5, u), wv = 1 - smooth(ESCADA.meia + 0.5, ESCADA.meia + 3.4, Math.abs(v));
     if (wu * wv > 0) {
       const rampa = ESCADA.base + (CAV.FY - ESCADA.base) * clamp((u - ESCADA.u0) / (ESCADA.u1 - ESCADA.u0), 0, 1) - 0.35;
       h = h + (Math.min(Math.max(rampa, ESCADA.base - 0.4), h) - h) * wu * wv;
-      if (u > ESCADA.u1 - 0.3 && Math.abs(v) < ESCADA.meia + 0.6) h = Math.min(h, CAV.FY - 0.05);
+      if (u > ESCADA.u1 - 0.3 && Math.abs(v) < ESCADA.meia + 0.6) h = Math.min(h, CAV.FY - 0.3);
+      // dos lados do patamar, até a largura do arco: o morro não sobe na soleira da boca
+      if (u > ESCADA.u1 - 2.6 && Math.abs(v) < 4.9) h = Math.min(h, CAV.FY - 0.3);
     }
   }
   return h;

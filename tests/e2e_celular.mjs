@@ -135,7 +135,7 @@ check(abriu && (await p.evaluate(() => __jogo.me.emote?.i)) === 2, 'Dançar abre
 // carro: compra, entra pelo botão e dirige com o joystick
 await p.evaluate(async () => { const g = __jogo, pl = g.net.room.players.get(g.slot); pl.profile.dinheiro = 50000; await g.acao({ tipo: 'comprar', cat: 'veiculo', chave: 'carro' }); });
 await sleep(800);
-await p.evaluate(() => { const g = __jogo, e = g.veic[g.slot], a = e.pose.rot; g.me.pos = [e.pose.pos[0] + Math.cos(a) * 2.2, e.pose.pos[1], e.pose.pos[2] - Math.sin(a) * 2.2]; g.me.vel = [0, 0, 0]; });
+await p.evaluate(() => { const g = __jogo, e = g.veic[g.slot], a = e.pose.rot; g.net.room.players.get(g.slot).teleLivreAte = Date.now() + 3000; g.me.pos = [e.pose.pos[0] + Math.cos(a) * 2.2, e.pose.pos[1], e.pose.pos[2] - Math.sin(a) * 2.2]; g.me.vel = [0, 0, 0]; });
 await sleep(700);
 check((await botoes()).some((b) => b.startsWith('KeyE:')), 'perto do carro aparece Entrar', JSON.stringify(await botoes()));
 await tocar('KeyE'); await sleep(1800);
