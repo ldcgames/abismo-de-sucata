@@ -123,19 +123,25 @@ class Corpo {
   meia(z) { return this.secao(z)[1]; }
   geo(cor, arcos, { escuroBaixo = 0, interior = null, faixa = null } = {}) {
     const g = new Geo();
-    g.put(loftZ(this.aneis, 56), [0, 0, 0], [0, 0, 0], 1, (x, y, z) => {
+    g.put(loftZ(this.aneis, 96), [0, 0, 0], [0, 0, 0], 1, (x, y, z) => {
+      // caixa de roda: por dentro do arco é escuro (o "buraco" da roda) e a borda tem um friso preto
       for (const C of this.cavidades) if (Math.sign(x) === C.s && z > C.z0 - 0.01 && z < C.z1 + 0.01 && y > C.y0 - 0.01 && y < C.y1 + 0.02) return FORRO;
       if (interior && z > interior[0] && z < interior[1] && y > this.topo(z) - 0.04 && Math.abs(x) < this.meia(z) * 0.82) return FORRO;
       if (escuroBaixo && y < escuroBaixo) return mix(cor, PRETO, 0.6);
       if (faixa && Math.abs(x) > faixa[0] && Math.abs(x) < faixa[1] && y > this.topo(z) - 0.12) return faixa[2];
       return cor;
     }, MAT.LISO);
-    // caixas de roda: moldura preta em arco + parede interna escura
-    for (const [zw, r] of arcos) for (const sx of [-1, 1]) {
-      const pts = []; for (let k = 0; k <= 16; k++) { const a = (k / 16) * Math.PI; pts.push([0, r + Math.sin(a) * (r + 0.08), zw + Math.cos(a) * (r + 0.08)]); }
-      const a = this.x(zw, r + 0.2);
-      g.add(tube(pts.map((p) => [sx * (this.x(p[2], p[1]) + 0.004), p[1], p[2]]), 0.028, 6), null, [...PRETO, 1]);
-      g.put(lathe([[r + 0.06, -0.1], [r + 0.06, 0.1]], 20, { a0: 0, a1: Math.PI }), [sx * (a - 0.12), r, zw], [0, 0, Math.PI / 2], 1, [0.05, 0.05, 0.05]);
+    // caixas de roda: arco preto colado na lata (malha própria, borda nítida) e o vão escuro por dentro
+    for (const [zw, r] of arcos) for (const s of [-1, 1]) {
+      const NA = 40, an0 = -0.12, an1 = Math.PI + 0.12;
+      for (const [r0, r1, c] of [[r - 0.12, r + 0.05, [0.012, 0.012, 0.014]], [r + 0.05, r + 0.11, [0.03, 0.03, 0.033]]]) {
+        const b = g.vcount;
+        for (let i = 0; i <= NA; i++) for (const rr of [r0, r1]) {
+          const a = an0 + (an1 - an0) * (i / NA), z = zw + Math.cos(a) * rr, y = r + Math.sin(a) * rr;
+          g.p.push(s * (this.x(z, y) + 0.006), y, z); g.n.push(s, 0, 0); g.u.push(0, 0, 0, 0); g.c.push(...c, 1);
+        }
+        for (let i = 0; i < NA; i++) { const a = b + i * 2; if (s < 0) g.i.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); else g.i.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      }
     }
     return g;
   }
@@ -187,6 +193,13 @@ function porta(M, C, g, s, z0, z1, y0, y1, cor, { tesoura = false, macanetaY = n
   return k;
 }
 
+// ponto na superfície do vidro: anel interpolado em z, ângulo ang (0 = cintura, π/2 = teto), lado s; um pouco para fora
+function vidroPonto(an, z, ang, s) {
+  let i = 0; while (i < an.length - 2 && an[i + 1][0] < z) i++;
+  const A = an[i], B = an[i + 1], t = clamp01((z - A[0]) / ((B[0] - A[0]) || 1)), r = A.map((v, k) => v + (B[k] - v) * t);
+  const [, a, bt, yc, n] = r, e = 2 / n, c = Math.cos(ang), sn = Math.sin(ang);
+  return [s * (spow(c, e) * a + c * 0.012), yc + spow(sn, e) * bt + sn * 0.012, z];
+}
 // cabine: vidro fumê + teto + colunas pintadas; perfil: [[z, alturaDoTopo, meiaLargura], ...] de trás para a frente; base = cintura
 function cabine(M, g, perfil, base, cor, { colunaC = 0.07, colunaB = true, teto = null } = {}) {
   const an = suave(perfil.map(([z, top, a]) => [z, a, Math.max(0.02, top - base), base, 3, 0.06]), 6);
@@ -194,12 +207,14 @@ function cabine(M, g, perfil, base, cor, { colunaC = 0.07, colunaB = true, teto 
   const alto = perfil.filter(([, top]) => top > base + (Math.max(...perfil.map((q) => q[1])) - base) * 0.92);
   if (alto.length >= 2) {
     const z0 = alto[0][0], z1 = alto[alto.length - 1][0], topo = Math.max(...alto.map((q) => q[1])), a = Math.min(...alto.map((q) => q[2]));
-    g.put(loftZ(suave([[z0 - 0.08, a * 0.9, 0.02, topo - 0.005, 5], [z0 + 0.1, a * 0.98, 0.04, topo + 0.006, 5], [z1 - 0.1, a * 0.98, 0.04, topo + 0.006, 5], [z1 + 0.08, a * 0.9, 0.02, topo - 0.005, 5]], 4), 40), [0, 0, 0], [0, 0, 0], 1, teto || cor, MAT.LISO);
+    g.put(loftZ(suave([[z0 + 0.02, a * 0.9, 0.012, topo - 0.004, 5], [z0 + 0.12, a * 0.97, 0.03, topo + 0.004, 5], [z1 - 0.12, a * 0.97, 0.03, topo + 0.004, 5], [z1 - 0.02, a * 0.9, 0.012, topo - 0.004, 5]], 4), 40), [0, 0, 0], [0, 0, 0], 1, teto || cor, MAT.LISO);
     const fr = perfil[perfil.length - 1], tr = perfil[0];
     for (const s of [-1, 1]) {
-      g.add(tube([[s * fr[2] * 0.93, base + 0.03, fr[0] - 0.02], [s * a * 0.95, topo - 0.02, z1 + 0.02]], 0.045, 7), null, [...cor, 1]);
-      g.add(tube([[s * tr[2] * 0.93, base + 0.03, tr[0] + 0.03], [s * a * 0.95, topo - 0.02, z0 - 0.02]], colunaC, 7), null, [...cor, 1]);
-      if (colunaB) { const zm = (z0 + z1) / 2 - 0.1; g.add(tube([[s * perfil[1][2] * 1.0, base + 0.02, zm], [s * a * 0.97, topo - 0.02, zm]], 0.04, 6), null, [...PRETO, 1]); }
+      // colunas A, C e B coladas na superfície do vidro (antes eram retas e atravessavam o para-brisa)
+      const pA = [], pC = [], pB = [];
+      for (let k = 0; k <= 10; k++) { const t = k / 10; pA.push(vidroPonto(an, fr[0] - 0.02 + (z1 + 0.03 - fr[0]) * t, 0.5 + t * 0.85, s)); pC.push(vidroPonto(an, tr[0] + 0.03 + (z0 - 0.03 - tr[0]) * t, 0.5 + t * 0.85, s)); }
+      g.add(tube(pA, 0.032, 7), null, [...cor, 1]); g.add(tube(pC, Math.min(colunaC, 0.045), 7), null, [...cor, 1]);
+      if (colunaB) { const zm = (z0 + z1) / 2 - 0.1; for (let k = 0; k <= 8; k++) pB.push(vidroPonto(an, zm, 0.05 + (k / 8) * 1.3, s)); g.add(tube(pB, 0.035, 6), null, [...PRETO, 1]); }
       // friso cromado da cintura e borracha do teto
       g.add(tube([[s * tr[2] * 0.99, base + 0.01, tr[0] + 0.05], [s * fr[2] * 0.99, base + 0.01, fr[0] - 0.05]], 0.012, 5), null, [...CROMO, 1]);
       g.add(tube([[s * a * 0.985, topo - 0.03, z0], [s * a * 0.985, topo - 0.03, z1]], 0.014, 5), null, [...PRETO, 1]);
@@ -462,76 +477,128 @@ function esportivo(R, cor) {
   return M.fechar(g);
 }
 
-// ===================================================================== MOTO (naked, 2 lugares)
-function motoBase(M, g, cor, { esportiva = false } = {}) {
-  const r = esportiva ? 0.31 : 0.32, zf = esportiva ? 0.74 : 0.72, zt = -0.68;
-  const quadro = esportiva ? [0.12, 0.12, 0.13] : [0.15, 0.15, 0.16];
-  // quadro de alumínio, garfo invertido dourado e balança
-  g.add(tube([[0, 0.52, 0.42], [0, 0.95, 0.5], [0, 0.9, -0.05], [0, 0.55, -0.32]], 0.045, 10), null, [...quadro, 1]);
-  for (const s of [-1, 1]) {
-    g.add(tube([[s * 0.1, r, zf], [s * 0.1, 0.98, 0.48]], 0.04, 10), null, esportiva ? [0.9, 0.7, 0.2, 1] : [...CROMO, 1]);
-    g.add(tube([[s * 0.1, r, zt], [s * 0.07, 0.47, -0.15]], 0.04, 8), null, [0.2, 0.2, 0.22, 1]);
-    M.cromoG.put(cylinder(0.1, 0.1, 0.02, 20), [s * 0.08, r, zf], [0, 0, Math.PI / 2], 1, [0.5, 0.5, 0.52]); // disco de freio
+// ===================================================================== MOTOS
+// roda de moto: pneu redondo (toro) com cravos, aro fino, raios duplos e disco de freio perfurado
+function rodaMotoGeo(r, w, aro, raios = 5) {
+  const g = new Geo(), rt = w / 2;
+  g.put(torus(r - rt, rt, 48, 16), [0, 0, 0], [0, 0, Math.PI / 2], [1, 1, 1], BORRACHA, MAT.BORRACHA);
+  const ra = r - w * 0.95;
+  g.put(torus(ra, 0.018, 40, 8), [0, 0, 0], [0, 0, Math.PI / 2], [1, 1, 1], aro, MAT.METAL);
+  for (let k = 0; k < raios; k++) for (const d of [-0.14, 0.14]) {
+    const a = (k / raios) * Math.PI * 2 + d;
+    g.put(box(0.022, ra * 0.86, 0.03), [d * 0.15, Math.cos(a) * ra * 0.5, Math.sin(a) * ra * 0.5], [a, 0, 0], 1, aro, MAT.METAL);
   }
-  // motor com cabeçote, cárter e radiador
-  g.put(rbox(0.32, 0.32, 0.4, 0.06), [0, 0.47, 0.06], [0, 0, 0], 1, [0.28, 0.28, 0.3], MAT.METAL);
-  for (let k = 0; k < 5; k++) g.put(box(0.36, 0.012, 0.32), [0, 0.6 + k * 0.03, 0.08], [0, 0, 0], 1, [0.45, 0.45, 0.47], MAT.METAL);
-  g.put(rbox(0.34, 0.3, 0.05, 0.02), [0, 0.68, 0.36], [-0.3, 0, 0], 1, [0.12, 0.12, 0.13]);
-  for (let k = 0; k < 6; k++) g.put(box(0.3, 0.008, 0.055), [0, 0.57 + k * 0.04, 0.37], [-0.3, 0, 0], 1, [0.3, 0.3, 0.32]);
-  M.cromoG.add(tube([[-0.12, 0.42, 0.18], [-0.17, 0.28, -0.1], [-0.18, 0.4, -0.6]], 0.045, 10), null, [...CROMO, 1]);
-  M.cromoG.put(cylinder(0.07, 0.06, 0.38, 16), [-0.18, 0.45, -0.7], [Math.PI / 2 - 0.25, 0, 0], 1, CROMO);
-  // guidão, manoplas, manetes, painel digital, retrovisores
-  g.add(tube([[-0.36, esportiva ? 1.0 : 1.12, 0.5], [-0.15, esportiva ? 0.98 : 1.1, 0.54], [0.15, esportiva ? 0.98 : 1.1, 0.54], [0.36, esportiva ? 1.0 : 1.12, 0.5]], 0.018, 6), null, [0.2, 0.2, 0.22, 1]);
+  g.put(cylinder(0.06, 0.06, w * 0.9, 18), [0, 0, 0], [0, 0, Math.PI / 2], 1, aro.map((c) => c * 0.8), MAT.METAL); // cubo
   for (const s of [-1, 1]) {
-    const hy = esportiva ? 1.0 : 1.12;
-    g.put(cylinder(0.027, 0.027, 0.13, 10), [s * 0.4, hy, 0.49], [0, 0, Math.PI / 2], 1, PRETO, MAT.BORRACHA);
-    g.add(tube([[s * 0.32, hy + 0.01, 0.52], [s * 0.42, hy + 0.02, 0.6]], 0.008, 4), null, [0.6, 0.6, 0.62, 1]);
-    g.add(tube([[s * 0.25, hy - 0.01, 0.53], [s * 0.3, hy + 0.18, 0.56]], 0.008, 4), null, [...PRETO, 1]);
-    g.put(rbox(0.12, 0.06, 0.03, 0.02), [s * 0.32, hy + 0.2, 0.56], [0, 0, 0], 1, PRETO);
+    g.put(cylinder(ra * 0.72, ra * 0.72, 0.008, 32), [s * w * 0.34, 0, 0], [0, 0, Math.PI / 2], 1, [0.62, 0.62, 0.64], MAT.METAL);
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; g.put(cylinder(0.012, 0.012, 0.012, 6), [s * (w * 0.34 + 0.004), Math.cos(a) * ra * 0.55, Math.sin(a) * ra * 0.55], [0, 0, Math.PI / 2], 1, [0.2, 0.2, 0.22]); }
   }
-  return { r, zf, zt };
+  return g;
 }
+function rodaMoto(M, z, r, w, dianteira, aro) {
+  const n = new Node('roda'); n.mesh = M.R.createMesh(rodaMotoGeo(r, w, aro), { rough: 0.5, metal: 0.45 });
+  const piv = new Node('pivo_roda'); piv.at(0, r, z); piv.add(n); M.node.add(piv);
+  M.rodas.push({ n, piv, dianteira, r, raios: 5, lado: 1 });
+}
+// peças comuns: garfo (com mesas), balança, quadro de alumínio, motor, guidão/semiguidão, pedaleiras
+function motoChassi(M, g, { r, zf, zt, cabeca, pivo, garfo = CROMO, quadro = [0.55, 0.56, 0.58], guidao = 'alto' }) {
+  // garfo inclinado: do eixo dianteiro até a mesa superior
+  for (const s of [-1, 1]) {
+    M.cromoG.add(tube([[s * 0.085, r, zf], [s * 0.085, cabeca[1] + 0.06, cabeca[2] + 0.02]], 0.026, 12), null, [...garfo, 1]);
+    g.add(tube([[s * 0.085, r + 0.05, zf - 0.012], [s * 0.085, r + 0.28, zf - 0.1]], 0.036, 12), null, [0.12, 0.12, 0.13, 1]); // botas do garfo
+    g.put(rbox(0.05, 0.12, 0.08, 0.015), [s * 0.085, r + 0.02, zf], [0, 0, 0], 1, [0.85, 0.12, 0.08]); // pinça
+  }
+  for (const dy of [-0.04, 0.12]) g.put(rbox(0.24, 0.035, 0.08, 0.012), [0, cabeca[1] + dy, cabeca[2] + 0.02 + dy * 0.4], [-0.42, 0, 0], 1, [0.2, 0.2, 0.22], MAT.METAL);
+  // quadro duplo (vigas) da coluna de direção até o pivô da balança
+  for (const s of [-1, 1]) g.add(tube([[s * 0.06, cabeca[1] - 0.02, cabeca[2]], [s * 0.15, cabeca[1] - 0.1, cabeca[2] - 0.25], [s * 0.15, pivo[1] + 0.12, pivo[2] + 0.05], [s * 0.12, pivo[1], pivo[2]]], 0.035, 10, null), null, [...quadro, 1]);
+  // balança traseira (dupla) e amortecedor
+  for (const s of [-1, 1]) g.add(tube([[s * 0.11, pivo[1], pivo[2]], [s * 0.1, r + 0.02, zt]], 0.03, 10), null, [...quadro, 1]);
+  g.add(tube([[0, pivo[1] + 0.3, pivo[2] + 0.02], [0, pivo[1] - 0.02, pivo[2] - 0.2]], 0.028, 10), null, [0.12, 0.12, 0.13, 1]);
+  M.cromoG.put(cylinder(0.075, 0.075, 0.008, 28), [0.075, r, zt], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62]);
+  // motor: cárter, cilindros inclinados com aletas, tampa do alternador
+  g.put(rbox(0.3, 0.26, 0.42, 0.06), [0, pivo[1] - 0.1, pivo[2] + 0.32], [0, 0, 0], 1, [0.18, 0.18, 0.2], MAT.METAL);
+  g.put(rbox(0.26, 0.3, 0.2, 0.05), [0, pivo[1] + 0.12, pivo[2] + 0.45], [-0.5, 0, 0], 1, [0.3, 0.3, 0.32], MAT.METAL);
+  for (let k = 0; k < 5; k++) g.put(box(0.3, 0.012, 0.22), [0, pivo[1] + 0.05 + k * 0.04, pivo[2] + 0.42 + k * 0.025], [-0.5, 0, 0], 1, [0.45, 0.45, 0.47], MAT.METAL);
+  for (const s of [-1, 1]) g.put(cylinder(0.1, 0.1, 0.04, 22), [s * 0.16, pivo[1] - 0.08, pivo[2] + 0.28], [0, 0, Math.PI / 2], 1, [0.4, 0.4, 0.42], MAT.METAL);
+  // pedaleiras (piloto e garupa)
+  for (const s of [-1, 1]) { g.put(cylinder(0.014, 0.014, 0.1, 8), [s * 0.2, pivo[1] - 0.02, pivo[2] - 0.08], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62], MAT.METAL); g.put(cylinder(0.014, 0.014, 0.1, 8), [s * 0.2, pivo[1] + 0.08, pivo[2] - 0.42], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62], MAT.METAL); }
+  // guidão: alto (naked) ou semiguidões baixos (esportiva), manoplas, manetes e espelhos
+  const hy = guidao === 'alto' ? cabeca[1] + 0.2 : cabeca[1] + 0.07, hz = cabeca[2] - 0.02;
+  if (guidao === 'alto') g.add(tube([[-0.36, hy, hz - 0.05], [-0.2, hy - 0.02, hz], [0, hy - 0.04, hz + 0.02], [0.2, hy - 0.02, hz], [0.36, hy, hz - 0.05]], 0.016, 8), null, [0.2, 0.2, 0.22, 1]);
+  for (const s of [-1, 1]) {
+    if (guidao !== 'alto') g.add(tube([[s * 0.09, hy, hz], [s * 0.3, hy - 0.03, hz - 0.08]], 0.016, 8), null, [0.2, 0.2, 0.22, 1]);
+    const mx = s * (guidao === 'alto' ? 0.36 : 0.3), my = guidao === 'alto' ? hy : hy - 0.03, mz = guidao === 'alto' ? hz - 0.05 : hz - 0.08;
+    g.put(cylinder(0.024, 0.024, 0.12, 12), [mx + s * 0.03, my, mz], [0, 0, Math.PI / 2], 1, PRETO, MAT.BORRACHA);
+    g.add(tube([[mx - s * 0.05, my + 0.01, mz + 0.02], [mx + s * 0.04, my + 0.02, mz + 0.12]], 0.007, 4), null, [0.6, 0.6, 0.62, 1]);
+  }
+  return { hy, hz };
+}
+function lanternaMoto(M, g, z, y, larg = 0.16) {
+  g.put(rbox(larg + 0.02, 0.06, 0.04, 0.02), [0, y, z + 0.005], [0.2, 0, 0], 1, PRETO);
+  M.lanternaG.put(rbox(larg, 0.045, 0.02, 0.015), [0, y, z - 0.012], [0.2, 0, 0], 1, [0.9, 0.05, 0.04]);
+}
+function placaMoto(g, M, z, y, zSuporte, ySuporte) {
+  g.add(tube([[0, ySuporte, zSuporte], [0, y + 0.06, z + 0.03]], 0.012, 6), null, [...PRETO, 1]); // suporte preso na rabeta
+  g.put(rbox(0.2, 0.13, 0.012, 0.01), [0, y, z], [0.15, 0, 0], 1, [0.95, 0.95, 0.93]);
+  g.put(box(0.2, 0.025, 0.014), [0, y + 0.05, z - 0.001], [0.15, 0, 0], 1, [0.1, 0.25, 0.65]);
+  for (const s of [-1, 1]) g.put(rbox(0.04, 0.03, 0.03, 0.01), [s * 0.12, y + 0.07, z + 0.01], [0, 0, 0], 1, [0.95, 0.55, 0.1]); // piscas
+}
+// ---------- MOTO (naked/street, 2 lugares)
 function moto(R, cor) {
   const M = new Montador(R, 'moto'), g = new Geo();
-  const { r, zf, zt } = motoBase(M, g, cor);
-  // tanque esculpido, tampa cromada, banco duplo com costura, para-lamas e farol redondo
-  g.put(sphere(0.26, 22, 16), [0, 0.98, 0.22], [0.15, 0, 0], [0.78, 0.64, 1.45], cor, MAT.LISO);
-  M.cromoG.put(cylinder(0.05, 0.05, 0.02, 14), [0, 1.14, 0.25], [0.15, 0, 0], 1, CROMO);
-  for (const s of [-1, 1]) g.put(rbox(0.02, 0.1, 0.28, 0.01), [s * 0.2, 0.98, 0.24], [0, 0, 0], 1, mix(cor, [1, 1, 1], 0.6)); // faixa do tanque
-  g.put(rbox(0.3, 0.1, 0.86, 0.05), [0, 0.93, -0.33], [-0.06, 0, 0], 1, [0.07, 0.06, 0.06], MAT.TECIDO);
-  g.put(box(0.31, 0.008, 0.02), [0, 0.985, -0.3], [-0.06, 0, 0], 1, [0.35, 0.3, 0.25]);
-  g.add(tube([[0, 0.52, zf + 0.22], [0, 0.67, zf], [0, 0.6, zf - 0.22]], 0.03, 8, () => 0.03), null, [...cor, 1]);
-  g.add(tube([[0, 0.64, -0.46], [0, 0.69, zt], [0, 0.6, zt - 0.3]], 0.045, 8), null, [...cor, 1]);
-  farol(M, g, 0, 1.0, 0.82, 0.2, 0.22, 0, 1, { redondo: true });
-  g.put(rbox(0.18, 0.09, 0.07, 0.02), [0, 1.18, 0.52], [-0.4, 0, 0], 1, PRETO);
-  M.drlG.put(box(0.14, 0.06, 0.01), [0, 1.19, 0.49], [-0.4, 0, 0], 1, [0.3, 0.8, 1]);
-  M.lanternaG.put(rbox(0.15, 0.06, 0.04, 0.02), [0, 0.82, -0.87], [0, 0, 0], 1, [0.85, 0.06, 0.05]);
-  for (const s of [-1, 1]) g.put(rbox(0.06, 0.04, 0.04, 0.01), [s * 0.16, 0.82, -0.84], [0, 0, 0], 1, [0.95, 0.55, 0.1]);
-  placa(g, -0.92, 0.62, 0.55, true);
-  M.roda(0, r, zf, r, 0.12, true, CROMO, 7); M.roda(0, r, zt, r, 0.17, false, CROMO, 7);
-  M.assentos.push([0, 0.6, -0.15, 'moto'], [0, 0.62, -0.55, 'moto']);
+  const r = 0.31, zf = 0.7, zt = -0.66, cabeca = [0, 0.98, 0.46], pivo = [0, 0.48, -0.16];
+  motoChassi(M, g, { r, zf, zt, cabeca, pivo, guidao: 'alto' });
+  // tanque esculpido (loft), tampa e faixa
+  g.put(loftZ(suave([[-0.05, 0.11, 0.06, 0.92, 3, 0.06], [0.05, 0.19, 0.1, 0.94, 3, 0.1], [0.25, 0.2, 0.11, 0.98, 3, 0.11], [0.42, 0.14, 0.08, 0.98, 3, 0.09], [0.48, 0.07, 0.04, 0.96, 3, 0.05]], 6), 32), [0, 0, 0], [0, 0, 0], 1, (x, y) => (Math.abs(x) > 0.15 && y > 0.95 ? mix(cor, [1, 1, 1], 0.7) : cor), MAT.LISO);
+  M.cromoG.put(cylinder(0.04, 0.04, 0.015, 16), [0, 1.09, 0.22], [0, 0, 0], 1, CROMO);
+  // banco duplo com costura e rabeta curta
+  g.put(loftZ(suave([[-0.62, 0.08, 0.03, 0.9, 4, 0.03], [-0.45, 0.13, 0.05, 0.9, 4, 0.04], [-0.1, 0.14, 0.05, 0.88, 4, 0.04], [0.02, 0.11, 0.04, 0.9, 4, 0.03]], 5), 28), [0, 0, 0], [0, 0, 0], 1, [0.06, 0.055, 0.055], MAT.TECIDO);
+  g.put(loftZ(suave([[-0.8, 0.04, 0.03, 0.84, 3, 0.03], [-0.66, 0.11, 0.06, 0.86, 3, 0.07], [-0.4, 0.13, 0.06, 0.82, 3, 0.08]], 5), 24), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
+  lanternaMoto(M, g, -0.8, 0.85);
+  placaMoto(g, M, -0.86, 0.62, -0.72, 0.8);
+  // para-lamas
+  g.add(tube([[0, r + 0.12, zf + 0.24], [0, r + 0.2, zf + 0.06], [0, r + 0.18, zf - 0.14]], 0.03, 8, () => 0.03), null, [...cor, 1]);
+  g.add(tube([[0, r + 0.16, zt - 0.05], [0, r + 0.2, zt + 0.15]], 0.025, 8), null, [...PRETO, 1]);
+  // escapamento lateral
+  M.cromoG.add(tube([[-0.1, pivo[1] + 0.05, pivo[2] + 0.5], [-0.16, pivo[1] - 0.18, pivo[2] + 0.3], [-0.18, pivo[1] - 0.12, pivo[2] - 0.1], [-0.18, pivo[1] + 0.02, pivo[2] - 0.35]], 0.032, 10), null, [...CROMO, 1]);
+  g.put(cylinder(0.065, 0.055, 0.36, 18), [-0.19, pivo[1] + 0.07, pivo[2] - 0.48], [Math.PI / 2 - 0.3, 0, 0], 1, [0.2, 0.2, 0.22], MAT.METAL);
+  // farol redondo, painel e piscas
+  farol(M, g, 0, 1.0, 0.62, 0.2, 0.2, 0, 1, { redondo: true });
+  g.put(cylinder(0.06, 0.06, 0.05, 18), [0, 1.18, 0.44], [-0.5, 0, 0], 1, PRETO);
+  M.drlG.put(cylinder(0.045, 0.045, 0.01, 18), [0, 1.2, 0.46], [-0.5, 0, 0], 1, [0.3, 0.7, 1]);
+  for (const s of [-1, 1]) g.put(rbox(0.05, 0.03, 0.04, 0.01), [s * 0.14, 0.98, 0.6], [0, 0, 0], 1, [0.95, 0.55, 0.1]);
+  rodaMoto(M, zf, r, 0.12, true, CROMO); rodaMoto(M, zt, r, 0.15, false, CROMO);
+  M.assentos.push([0, 0.6, -0.15, 'moto'], [0, 0.64, -0.52, 'moto']);
   return M.fechar(g);
 }
-// ===================================================================== MOTO ESPORTIVA (carenada, 2 lugares, 100 km/h)
+// ---------- MOTO ESPORTIVA (carenada, 2 lugares, 100 km/h)
 function motoesp(R, cor) {
   const M = new Montador(R, 'moto_esportiva'), g = new Geo();
-  const { r, zf, zt } = motoBase(M, g, cor, { esportiva: true });
-  // carenagem frontal pontuda, laterais com aberturas, tanque largo, rabeta afilada
-  const car = loftZ(suave([[0.1, 0.2, 0.22, 0.78, 3, 0.25], [0.45, 0.22, 0.2, 0.82, 3, 0.25], [0.72, 0.17, 0.14, 0.86, 3, 0.18], [0.95, 0.06, 0.05, 0.88, 3, 0.07]], 6), 32);
-  g.put(car, [0, 0, 0], [0, 0, 0], 1, (x, y) => (y < 0.62 ? mix(cor, PRETO, 0.7) : Math.abs(x) < 0.04 ? [0.95, 0.95, 0.95] : cor), MAT.LISO);
-  for (const s of [-1, 1]) { g.put(rbox(0.02, 0.12, 0.22, 0.02), [s * 0.2, 0.74, 0.36], [0, s * 0.1, 0], 1, PRETO); g.put(box(0.022, 0.04, 0.18), [s * 0.205, 0.66, 0.38], [0, s * 0.1, 0], 1, [0.95, 0.95, 0.95]); }
-  M.vidroG.put(rbox(0.26, 0.2, 0.02, 0.06), [0, 1.04, 0.68], [-0.75, 0, 0], 1, [0.2, 0.25, 0.3]); // bolha
-  g.put(sphere(0.28, 22, 14), [0, 0.98, 0.18], [0.12, 0, 0], [0.82, 0.58, 1.3], cor, MAT.LISO);
-  const rab = loftZ(suave([[-0.86, 0.03, 0.03, 0.96, 3, 0.03], [-0.68, 0.12, 0.06, 0.95, 3, 0.07], [-0.35, 0.15, 0.06, 0.9, 3, 0.1], [-0.05, 0.16, 0.05, 0.86, 3, 0.12]], 5), 26);
-  g.put(rab, [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
-  g.put(rbox(0.26, 0.08, 0.5, 0.04), [0, 1.0, -0.22], [-0.08, 0, 0], 1, [0.06, 0.06, 0.06], MAT.TECIDO); // banco do piloto
-  g.put(rbox(0.22, 0.07, 0.3, 0.04), [0, 1.1, -0.62], [-0.12, 0, 0], 1, [0.06, 0.06, 0.06], MAT.TECIDO); // garupa
-  for (const s of [-1, 1]) { farol(M, g, s * 0.07, 0.8, 0.9, 0.1, 0.05, s * -0.3, s, { drl: 'linha' }); }
-  M.lanternaG.put(rbox(0.12, 0.03, 0.03, 0.01), [0, 1.0, -0.98], [0, 0, 0], 1, [0.95, 0.06, 0.05]);
-  g.add(tube([[0, 0.55, zf + 0.2], [0, 0.66, zf], [0, 0.6, zf - 0.18]], 0.03, 8, () => 0.03), null, [...cor, 1]);
-  placa(g, -0.98, 0.7, 0.5, true);
-  M.roda(0, r, zf, r, 0.12, true, [0.1, 0.1, 0.11], 10, [0.9, 0.7, 0.2]); M.roda(0, r, zt, r, 0.19, false, [0.1, 0.1, 0.11], 10);
-  M.assentos.push([0, 0.66, -0.12, 'moto'], [0, 0.74, -0.58, 'moto']);
+  const r = 0.3, zf = 0.74, zt = -0.66, cabeca = [0, 0.9, 0.5], pivo = [0, 0.5, -0.14];
+  motoChassi(M, g, { r, zf, zt, cabeca, pivo, garfo: [0.9, 0.72, 0.25], guidao: 'baixo' });
+  const PR = [0.04, 0.04, 0.045];
+  // carenagem inteira: bico pontudo na frente e laterais descendo até cobrir o motor (barriga preta embaixo)
+  g.put(loftZ(suave([[-0.12, 0.15, 0.24, 0.64, 3, 0.18], [0.12, 0.2, 0.27, 0.64, 3, 0.27], [0.42, 0.205, 0.25, 0.67, 3, 0.26], [0.66, 0.16, 0.17, 0.74, 3, 0.12], [0.86, 0.09, 0.08, 0.78, 3, 0.07], [0.97, 0.03, 0.03, 0.78, 3, 0.02]], 6), 44), [0, 0, 0], [0, 0, 0], 1,
+    (x, y, z) => (y < 0.45 ? PR : Math.abs(y - 0.58 - z * 0.12) < 0.018 ? [0.95, 0.95, 0.95] : Math.abs(x) < 0.03 && y > 0.82 ? [0.95, 0.95, 0.95] : cor), MAT.LISO);
+  for (const s of [-1, 1]) { g.put(rbox(0.012, 0.1, 0.22, 0.04), [s * 0.205, 0.7, 0.35], [0.15, -s * 0.06, 0], 1, PR); for (let k = 0; k < 3; k++) g.put(box(0.014, 0.008, 0.2), [s * 0.207, 0.67 + k * 0.03, 0.35], [0.15, -s * 0.06, 0], 1, [0.25, 0.25, 0.27]); }
+  // bolha (parabrisa) e faróis duplos afilados
+  M.vidroG.put(loftZ(suave([[0.58, 0.14, 0.01, 1.0, 3, 0.01], [0.7, 0.13, 0.01, 0.96, 3, 0.01], [0.82, 0.1, 0.01, 0.92, 3, 0.01]], 4), 20), [0, 0, 0], [-0.0, 0, 0], 1, [0.15, 0.2, 0.25]);
+  for (const s of [-1, 1]) { g.put(rbox(0.1, 0.045, 0.1, 0.02), [s * 0.07, 0.79, 0.88], [0.25, -s * 0.35, 0], 1, PR); M.farolG.put(rbox(0.08, 0.03, 0.02, 0.01), [s * 0.07, 0.795, 0.93], [0.25, -s * 0.35, 0], 1, [1, 1, 1]); M.drlG.put(box(0.08, 0.008, 0.01), [s * 0.07, 0.815, 0.93], [0.25, -s * 0.35, 0], 1, [1, 1, 1]); }
+  // tanque largo, banco do piloto, banco do garupa e rabeta afilada que sobe
+  g.put(loftZ(suave([[-0.12, 0.13, 0.05, 0.9, 3, 0.06], [0.0, 0.2, 0.1, 0.93, 3, 0.12], [0.18, 0.21, 0.12, 0.96, 3, 0.14], [0.32, 0.16, 0.1, 0.94, 3, 0.12]], 6), 32), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
+  g.put(loftZ(suave([[-0.42, 0.1, 0.02, 0.88, 4, 0.03], [-0.25, 0.13, 0.03, 0.87, 4, 0.03], [-0.1, 0.13, 0.03, 0.88, 4, 0.03]], 4), 24), [0, 0, 0], [0, 0, 0], 1, [0.05, 0.05, 0.055], MAT.TECIDO);
+  g.put(loftZ(suave([[-0.86, 0.025, 0.02, 1.0, 3, 0.02], [-0.7, 0.08, 0.05, 0.98, 3, 0.08], [-0.45, 0.13, 0.05, 0.93, 3, 0.14], [-0.15, 0.15, 0.04, 0.86, 3, 0.2]], 6), 30), [0, 0, 0], [0, 0, 0], 1, (x, y) => (y > 1.0 ? PR : cor), MAT.LISO);
+  g.put(rbox(0.16, 0.035, 0.24, 0.02), [0, 1.04, -0.62], [-0.18, 0, 0], 1, [0.05, 0.05, 0.055], MAT.TECIDO);
+  lanternaMoto(M, g, -0.865, 0.99, 0.08);
+  placaMoto(g, M, -0.78, 0.66, -0.7, 0.92);
+  // escapamento curto embaixo (estilo racing) e ponteira
+  M.cromoG.add(tube([[0, pivo[1] - 0.05, pivo[2] + 0.5], [0, pivo[1] - 0.2, pivo[2] + 0.3], [0.1, pivo[1] - 0.2, pivo[2] + 0.05]], 0.035, 10), null, [0.3, 0.3, 0.32, 1]);
+  g.put(cylinder(0.07, 0.06, 0.3, 18), [0.17, pivo[1] - 0.12, pivo[2] - 0.1], [Math.PI / 2 - 0.15, 0, 0], 1, [0.15, 0.15, 0.17], MAT.METAL);
+  M.cromoG.put(cylinder(0.05, 0.05, 0.02, 18), [0.17, pivo[1] - 0.1, pivo[2] - 0.26], [Math.PI / 2 - 0.15, 0, 0], 1, CROMO);
+  // para-lama dianteiro
+  g.add(tube([[0, r + 0.08, zf + 0.22], [0, r + 0.15, zf + 0.04], [0, r + 0.12, zf - 0.14]], 0.03, 8, () => 0.03), null, [...cor, 1]);
+  rodaMoto(M, zf, r, 0.12, true, [0.12, 0.12, 0.13]); rodaMoto(M, zt, r, 0.18, false, [0.12, 0.12, 0.13]);
+  M.assentos.push([0, 0.66, -0.12, 'moto'], [0, 0.76, -0.56, 'moto']);
   return M.fechar(g);
 }
 

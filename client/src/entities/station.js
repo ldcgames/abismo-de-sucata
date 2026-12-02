@@ -432,8 +432,6 @@ export class Station {
       const hx = LOJA_CARROS.x, hz = LOJA_CARROS.z;
       casinha(g, hx, hz, [0.5, 0.5, 0.52], luzesLoc);
       g.k = MAT.METAL;
-      g.put(cylinder(1.55, 1.6, 0.12, 32), [hx + 0.55, 1.62, hz], [0, 0, 0], 1, [0.75, 0.76, 0.78]); // pódio
-      g.put(torus(1.58, 0.03, 40, 6), [hx + 0.55, 1.69, hz], [0, 0, 0], 1, [0.95, 0.75, 0.2]);
       g.put(rbox(0.6, 0.95, 0.5, 0.04), [hx + 1.6, 2.0, hz + 1.5], [0, 0, 0], 1, [0.2, 0.22, 0.25]); // balcão
       g.put(rbox(0.08, 0.42, 0.62, 0.02), [hx + 1.72, 2.72, hz + 1.5], [0, 0, 0], 1, [0.12, 0.12, 0.13]); // monitor
       // pneus empilhados e uma bandeira quadriculada
@@ -491,7 +489,7 @@ export class Station {
     }
     {
       const hx = LOJA_CARROS.x, hz = LOJA_CARROS.z;
-      const expo = modeloVeiculo(R, 'carro', [0.85, 0.12, 0.1]); // (o superesportivo realista é pesado demais para ficar em todas as estações) expo.node.at(hx + 0.55, 1.68, hz).sc(0.62); this.root.add(expo.node); this.carroExpo = expo.node;
+      // sem carro de exposição: a loja fica vazia (o carro vem na vaga de estacionamento)
       const linhas = ['LOJA DE CARROS — compre e equipe no balcão (E)'];
       for (const k of VEIC_ORDEM) { const v = VEICULOS[k]; linhas.push(`${v.nome}: ${v.preco ? 'S$ ' + v.preco.toLocaleString('pt-BR') : 'grátis'} · cabe${v.lugares > 1 ? 'm' : ''} ${v.lugares} pessoa${v.lugares > 1 ? 's' : ''}${v.voz ? ' · voz 4×' : ''}`); }
       const pl = textQuad(R, linhas, 2.6, 1.25, { px: 1000, bg: '#1c2330', border: '#7fb2ff' });
@@ -1081,7 +1079,7 @@ export class Station {
       { x: -14, z: 10, w: 2.6, d: 2.4, auto: 'rec' },
       { x: CASA_TINTA.x + 2.15, z: CASA_TINTA.z, w: 0.3, d: 4.0 }, { x: CASA_TINTA.x, z: CASA_TINTA.z - 1.92, w: 4.4, d: 0.3 }, { x: CASA_TINTA.x, z: CASA_TINTA.z + 1.92, w: 4.4, d: 0.3 }, { x: CASA_TINTA.x + 1.55, z: CASA_TINTA.z, w: 0.9, d: 2.6 },
       { x: LOJA_CARROS.x + 2.15, z: LOJA_CARROS.z, w: 0.3, d: 4.0 }, { x: LOJA_CARROS.x, z: LOJA_CARROS.z - 1.92, w: 4.4, d: 0.3 }, { x: LOJA_CARROS.x, z: LOJA_CARROS.z + 1.92, w: 4.4, d: 0.3 },
-      { x: LOJA_CARROS.x + 0.55, z: LOJA_CARROS.z, w: 2.6, d: 2.6 }, { x: LOJA_CARROS.x + 1.6, z: LOJA_CARROS.z + 1.5, w: 0.7, d: 0.6 }, { x: LOJA_CARROS.x + 1.55, z: LOJA_CARROS.z - 1.45, w: 0.9, d: 0.9 },
+      { x: LOJA_CARROS.x + 1.6, z: LOJA_CARROS.z + 1.5, w: 0.7, d: 0.6 }, { x: LOJA_CARROS.x + 1.55, z: LOJA_CARROS.z - 1.45, w: 0.9, d: 0.9 },
       { x: BARRACA_ARMAS.x + 2.15, z: BARRACA_ARMAS.z, w: 0.3, d: 4.0 }, { x: BARRACA_ARMAS.x, z: BARRACA_ARMAS.z - 1.92, w: 4.4, d: 0.3 }, { x: BARRACA_ARMAS.x, z: BARRACA_ARMAS.z + 1.92, w: 4.4, d: 0.3 },
       { x: BARRACA_ARMAS.x + 1.55, z: BARRACA_ARMAS.z + 0.6, w: 0.9, d: 2.0 }, { x: BARRACA_ARMAS.x + 1.5, z: BARRACA_ARMAS.z - 1.35, w: 0.9, d: 0.9 }, { x: BARRACA_ARMAS.x + 0.45, z: BARRACA_ARMAS.z + 1.45, w: 0.7, d: 0.5 },
       { x: 12, z: 14, w: 0.3, d: 0.3 }, { x: PLACA_X, z: -12.5, w: 4.4, d: 0.3 },

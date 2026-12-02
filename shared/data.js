@@ -234,7 +234,7 @@ export const VEICULOS = {
   caminhonete: { nome: 'Caminhonete', preco: 20000, lugares: 5, vmax: 20, acel: 7.5, giro: 1.8, comp: 5.3, larg: 2.0, alt: 1.9, funcao: 'Só para andar. Cabem 5 pessoas.' },
   motoesp:     { nome: 'Moto esportiva', preco: 25000, lugares: 2, vmax: 27.8, acel: 11, giro: 2.5, comp: 2.1, larg: 0.8, alt: 1.2, funcao: 'Carenada, chega a 100 km/h. Cabem 2 pessoas.' },
   esportivo:   { nome: 'Superesportivo', preco: 30000, lugares: 2, vmax: 32, acel: 12, giro: 2.1, comp: 4.4, larg: 2.15, alt: 1.15, funcao: 'O mais rápido de todos. Cabem 2 pessoas.' },
-  heli:        { nome: 'Helicóptero', preco: 55000, lugares: 4, vmax: 30, acel: 7, giro: 1.4, comp: 7.4, larg: 2.0, alt: 3.2, voa: true, funcao: 'Voa! Espaço sobe, Shift desce, W/S frente e ré, A/D gira. Cabem 4 pessoas.' },
+  heli:        { nome: 'Helicóptero', preco: 55000, lugares: 4, vmax: 60, acel: 7, giro: 1.4, comp: 7.4, larg: 2.0, alt: 3.2, voa: true, funcao: 'Voa! Espaço sobe, Shift desce, W/S frente e ré, A/D gira. Cabem 4 pessoas.' },
 };
 export const VEIC_ORDEM = ['patinete', 'moto', 'carro', 'som', 'caminhonete', 'motoesp', 'esportivo', 'heli'];
 // corrida de carro: uma volta em volta do lago passando pelos checkpoints. Quem vence ganha 500; os outros dividem 500.
