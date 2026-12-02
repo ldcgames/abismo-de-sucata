@@ -124,6 +124,9 @@ export const GuardioesJogo = {
   gTetoBate(x, y, z) {
     if (y > ARENA.y - 60) { const k = arenaEm(x, y, z); if (k < 0) return false; const c = arenaCentro(k); const d = Math.hypot(x - c[0], z - c[2]); return d > ARENA.rParede - 0.8 || y > ARENA.y + ARENA.teto * (0.62 + 0.38 * Math.sqrt(Math.max(0, 1 - (d / ARENA.rParede) ** 2))) - 1; }
     const [u, v] = cavUV(x, z); if (u < CAV_BOCA_U - 0.2 || u > 40 || Math.abs(v) > 20) return false;
+    // portas-cofre e a rocha em volta delas
+    if (u > 5 && y < FY + 9) for (const P of CAV_PORTAS) { const fx = -Math.cos(P.ang), fv = -Math.sin(P.ang), du = u - P.u, dv = v - P.v, lz = du * fx + dv * fv, lx = -du * fv + dv * fx; if (Math.abs(lx) < 5.2 && lz < 1.2 && lz > -4) return true; }
+    if (u < 6.3 && Math.abs(v) < 3.6 && y > FY + 4.05 && y < FY + 16) return true; // vigas das escoras do túnel
     const d = cavSDF(u, v); return d < 0.6 && y > FY + cavTeto(u, v) - 0.45 && y < FY + 16;
   },
 

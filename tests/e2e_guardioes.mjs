@@ -25,12 +25,12 @@ check(/Porta MÉDIO/.test(pr) && /Guardião da Fornalha/.test(pr), 'na frente da
 const subiu = await B.evaluate(async () => {
   const g = __jogo; g.net.enviar({ t: 'teste_guardiao', tele: true }); await new Promise((r) => setTimeout(r, 300));
   const [x, z] = __W.cavXZ(__W.ESCADA.u0 - 3, 0); g.me.pos = [x, g.groundAt(x, z), z]; g.me.modo = 'terra'; g.step(3, 1 / 30);
-  const [tx, tz] = __W.cavXZ(5, 0);
-  for (let k = 0; k < 30 * 12; k++) { const yaw = Math.atan2(tx - g.me.pos[0], tz - g.me.pos[2]); g.me.camYaw = g.me.vYaw = yaw; g.input.keys.add('KeyW'); g.step(1, 1 / 30); if (k % 20 === 0) await new Promise((r) => setTimeout(r, 10)); }
+  const Pm = __W.CAV_PORTAS.find((x) => x.nivel === 'medio'); const [tx, tz] = __W.cavXZ(Pm.uf - 0.5, Pm.vf);
+  for (let k = 0; k < 30 * 20; k++) { if (Math.hypot(tx - g.me.pos[0], tz - g.me.pos[2]) < 0.6) break; const yaw = Math.atan2(tx - g.me.pos[0], tz - g.me.pos[2]); g.me.camYaw = g.me.vYaw = yaw; g.input.keys.add('KeyW'); g.step(1, 1 / 30); if (k % 20 === 0) await new Promise((r) => setTimeout(r, 10)); }
   g.input.keys.delete('KeyW'); g.step(3, 1 / 30);
-  const [u] = __W.cavUV(g.me.pos[0], g.me.pos[2]); return [u, g.me.pos[1]];
+  g.step(1); const [u] = __W.cavUV(g.me.pos[0], g.me.pos[2]); return [u, g.me.pos[1], document.getElementById('prompt').textContent];
 });
-check(subiu[0] > 2 && Math.abs(subiu[1] - 9) < 0.3, 'sobe a escada andando e entra na caverna', JSON.stringify(subiu.map((x) => +x.toFixed(2))));
+check(subiu[0] > 30 && Math.abs(subiu[1] - 9) < 0.3 && /Porta MÉDIO/.test(subiu[2]), 'sobe a escada, atravessa o túnel e chega andando na porta do MÉDIO', JSON.stringify(subiu));
 // E abre o painel da porta; convida o Beto
 await A.evaluate(() => { __jogo.input.press('KeyE'); __jogo.step(1); });
 await sleep(300);

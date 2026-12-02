@@ -140,7 +140,7 @@ function sdBox2(px, pz, hx, hz) { const dx = Math.abs(px) - hx, dz = Math.abs(pz
 // salas: [sdf(u,v), altura máxima do teto, "raio" do domo (de onde a parede começa a subir até o topo)]
 export const CAV_SALAO = { u: 21, r: 15.5 };
 export const CAV_SALAS = [
-  { nome: 'boca', sdf: (u, v) => sdBox2(u + 4.5, v, 8.2, 3.6), tsdf: (u, v) => Math.abs(v) - 3.6, topo: 5.6, rd: 3.6 }, // túnel em arco: u -12.7..3.7
+  { nome: 'boca', sdf: (u, v) => sdBox2(u + 2.35, v, 10.35, 3.6), tsdf: (u, v) => Math.abs(v) - 3.6, topo: 5.6, rd: 3.6 }, // túnel em arco: u -12.7..8 (entra no salão)
   { nome: 'salao', sdf: (u, v) => Math.hypot(u - CAV_SALAO.u, v) - CAV_SALAO.r, topo: 12.5, rd: 6 },
 ];
 export const CAV_BOCA_U = -12.4; // onde fica o paredão com o arco de entrada

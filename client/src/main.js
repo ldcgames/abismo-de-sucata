@@ -736,9 +736,9 @@ class Game {
   }
 
   // ------------------------------------------------------------ andar / nadar
-  groundAt(x, z) {
-    // caverna dos guardiões (escada, túnel, salão) e arenas
-    if (this.gCav) { const hc = this.chaoGuardioes(x, z); if (hc !== null) return hc; }
+  groundAt(x, z, y) {
+    // caverna dos guardiões (escada, túnel, salão) e arenas (y: altura de quem pergunta; a câmera passa a dela)
+    if (this.gCav) { const hc = this.chaoGuardioes(x, z, y); if (hc !== null) return hc; }
     let h = terrainHeight(x, z);
     for (const s of Object.values(this.stations)) {
       if (!s.ativa) continue;
@@ -884,7 +884,7 @@ class Game {
     let dist = me.camDist * (1 - 0.5 * (this.ombro || 0));
     for (let d = 0.5; d <= dist; d += 0.25) {
       const x = alvo[0] + dir[0] * d, y = alvo[1] + dir[1] * d, z = alvo[2] + dir[2] * d;
-      if (y < this.groundAt(x, z) + 0.35 || this.gTetoBate(x, y, z)) { dist = Math.max(0.7, d - 0.3); break; }
+      if (y < this.groundAt(x, z, y) + 0.35 || this.gTetoBate(x, y, z)) { dist = Math.max(0.7, d - 0.3); break; }
     }
     // aproxima rápido (para não atravessar) e afasta devagar (para não "pular")
     if (this.camDistAtual === undefined) this.camDistAtual = dist;

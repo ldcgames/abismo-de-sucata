@@ -69,7 +69,7 @@ float cavFator(vec3 w) {
   vec2 q = w.xz - uCavO; vec2 sd = vec2(-uCavD.y, uCavD.x);
   float u = dot(q, uCavD), v = dot(q, sd);
   if (u < -14. || u > 40. || abs(v) > 20.) return 0.;
-  float d = min(cavBox(vec2(u + 4.5, v), vec2(8.2, 3.6)), length(vec2(u - 21., v)) - 15.5);
+  float d = min(cavBox(vec2(u + 2.35, v), vec2(10.35, 3.6)), length(vec2(u - 21., v)) - 15.5);
   return (1. - smoothstep(-0.4, 2.2, d)) * smoothstep(-13.4, -9.5, u) * (1. - smoothstep(uCavFY + 14., uCavFY + 17., w.y));
 }
 uniform sampler2DShadow uShadow; uniform mat4 uShadowMat; uniform float uShadowOn;

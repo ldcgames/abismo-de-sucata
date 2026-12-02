@@ -189,7 +189,7 @@ function escada(g, luzes) {
     let fundo = 1e9; for (const v of [-E.meia, 0, E.meia]) for (const u of [u0, u1]) fundo = Math.min(fundo, terrainHeight(...cavXZ(u, v)));
     const hb = top - fundo + 0.4;
     const [x, z] = cavXZ(um, 0);
-    g.put(rbox(d + 0.06, hb, E.meia * 2, 0.05), [x, top - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.35), MAT.CONCRETO);
+    g.put(rbox(E.meia * 2, hb, d + 0.06, 0.05), [x, top - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.35), MAT.CONCRETO);
   }
   // mureta de pedra inclinada dos dois lados (acompanha a escada, entra no chão embaixo)
   {
@@ -201,7 +201,7 @@ function escada(g, luzes) {
     }
   }
   // patamar na frente da boca
-  { const u0 = E.u1, u1 = UF + 0.4, um = (u0 + u1) / 2, [x, z] = cavXZ(um, 0); const hb = FY - terrainHeight(x, z) + 0.6; g.put(rbox(u1 - u0 + 0.1, hb, E.meia * 2 + 1.2, 0.05), [x, FY - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.4), MAT.CONCRETO); }
+  { const u0 = E.u1, u1 = UF + 0.4, um = (u0 + u1) / 2, [x, z] = cavXZ(um, 0); const hb = FY - terrainHeight(x, z) + 0.6; g.put(rbox(E.meia * 2 + 1.2, hb, u1 - u0 + 0.1, 0.05), [x, FY - hb / 2, z], [0, YAW0, 0], 1, (px, py, pz) => mixc(corRocha(px, py, pz, 0.2), [0.5, 0.47, 0.42], 0.4), MAT.CONCRETO); }
   // pilares com tochas no pé e no alto da escada
   for (const [u, h] of [[E.u0 - 0.2, alturaEscada(E.u0 + 0.1)], [E.u1 - 0.3, FY]]) for (const s of [-1, 1]) {
     const [x, z] = cavXZ(u, s * (E.meia + 0.4));
@@ -299,7 +299,7 @@ export function construirCaverna(R) {
     const u = CAV_SALAO.u + Math.cos(a) * rr, v = Math.sin(a) * rr;
     const tt = FY + tetoVis(u, v, 0) - 0.25;
     cone(g, u, tt + 0.2, v, 0.22 + (k % 4) * 0.08, 0.9 + (k % 5) * 0.5, true, (x, y, z) => corRocha(x, y, z, 0.18));
-    if (rr > 9.5 && k % 3 === 0 && !CAV_PORTAS.some((P) => Math.hypot(P.u - u, P.v - v) < 4.5)) cone(g, u, FY, v, 0.35 + (k % 3) * 0.12, 0.8 + (k % 4) * 0.4, false, (x, y, z) => corRocha(x, y, z, 0.15));
+    if (rr > 9.5 && k % 3 === 0 && !CAV_PORTAS.some((P) => Math.hypot(P.u - u, P.v - v) < 5 || Math.hypot(P.uf - u, P.vf - v) < 4.5)) cone(g, u, FY, v, 0.35 + (k % 3) * 0.12, 0.8 + (k % 4) * 0.4, false, (x, y, z) => corRocha(x, y, z, 0.15));
   }
   // tochas no salão (entre as portas) e no túnel
   const tochas = [];
