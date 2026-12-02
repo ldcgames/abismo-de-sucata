@@ -12,7 +12,7 @@ export const MAX_GRUPO = 5;
 // hp = vida para 1 jogador (cada jogador a mais soma 55%). Cada vitória dá a próxima peça da lista.
 export const GUARDIOES = {
   facil: {
-    nivel: 'facil', rotulo: 'FÁCIL', nome: 'Colosso de Sucata', hp: 2600, premio: 700,
+    nivel: 'facil', rotulo: 'FÁCIL', nome: 'Colosso de Sucata', hp: 3100, premio: 700,
     pecas: [['tenis_e'], ['tenis_d'], ['perna_e'], ['perna_d']],
     vel: 2.3, corre: 4.0, raio: 2.3, alto: 7.3, cad: 4300,
     ataques: { pedra: 5, onda: 3, soco: 3, investida: 2 },
@@ -20,14 +20,14 @@ export const GUARDIOES = {
     corpo: [[0, 1.0, 0.95, 0.85], [0, 2.4, 0.95, 0.8], [0, 1.0, -0.95, 0.85], [0, 2.4, -0.95, 0.8], [0, 3.6, 0, 1.3], [0, 5.3, 0, 1.75], [0.55, 6.7, 0, 0.7], [0, 4.6, 2.25, 0.85], [0, 4.6, -2.25, 0.85], [0.3, 2.9, 2.3, 0.75], [0.3, 2.9, -2.3, 0.75], [1.2, 5.55, 0, 0.62, true]],
   },
   medio: {
-    nivel: 'medio', rotulo: 'MÉDIO', nome: 'Guardião da Fornalha', hp: 5600, premio: 1500,
+    nivel: 'medio', rotulo: 'MÉDIO', nome: 'Guardião da Fornalha', hp: 6100, premio: 1500, giro: 25, // com 1.500 de vida: abre os braços e gira (25 de dano em todos na sala)
     pecas: [['mao_e'], ['mao_d'], ['braco_e'], ['braco_d']],
     vel: 2.5, corre: 4.4, raio: 2.2, alto: 7.0, cad: 3800,
     ataques: { lava: 5, chamas: 3, rachadura: 3, brasas: 2 },
     corpo: [[0, 1.0, 0.85, 0.8], [0, 2.1, 0.85, 0.75], [0, 1.0, -0.85, 0.8], [0, 2.1, -0.85, 0.75], [0, 3.8, 0, 1.25], [-0.1, 5.1, 0, 1.55], [0.6, 6.6, 0, 0.7], [0, 5.1, 2.0, 1.0], [0, 5.1, -2.0, 1.0], [0.2, 3.3, 2.1, 0.75], [0.2, 3.3, -2.1, 0.75], [1.15, 5.15, 0, 0.72, true]],
   },
   dificil: {
-    nivel: 'dificil', rotulo: 'DIFÍCIL', nome: 'Escavador Cego', hp: 10500, premio: 2500,
+    nivel: 'dificil', rotulo: 'DIFÍCIL', nome: 'Escavador Cego', hp: 11000, premio: 2500, giro: 30, // com 1.500 de vida: giro (30 de dano em todos na sala)
     pecas: [['tronco_baixo', 'tronco_cima'], ['cabeca']],
     vel: 3.0, corre: 6.2, raio: 2.6, alto: 5.6, cad: 3300,
     ataques: { cavar: 5, broca: 4, garras: 3, tremor: 2 },
@@ -54,7 +54,10 @@ const ATQ = {
   broca: { prep: 1300, exec: 2600, alcance: [5, 26] },
   garras: { prep: 900, exec: 800, alcance: [0, 6.5] },
   tremor: { prep: 1500, exec: 2600, alcance: [0, 40] },
+  // médio e difícil: uma vez só, quando a vida cai para 1.500
+  giro: { prep: 1400, exec: 2200, alcance: [0, 99] },
 };
+export const GIRO_HP = 1500;
 const DANO = { facil: 1, medio: 1.25, dificil: 1.5 };
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -258,6 +261,11 @@ function plano(B, nome, alvoXZ, now, rnd) {
       imp.push({ t: t0, tipo: 'broca', x0: b.x + fx * 1.5, z0: b.z + fz * 1.5, x1, z1, ida: 900, para: 250, volta: 900, larg: 2.0, dano: 26, kb: 10, fx: 'broca' });
       break;
     }
+    case 'giro': {
+      // abre os braços e gira: o golpe pega TODO MUNDO que está na sala (não dá para fugir nem pular)
+      imp.push({ t: t0 + 500, tipo: 'todos', dano: B.giroDano, exato: true, kb: 9, voa: true, fx: 'giro' });
+      break;
+    }
     case 'garras': {
       imp.push({ t: t0 + 120, tipo: 'leque', x: b.x, z: b.z, yaw: dir, abre: 1.0, len: 6.8, ate: t0 + 320, dano: 30, kb: 12, voa: true, fx: 'garras' });
       break;
@@ -331,8 +339,10 @@ function tickBatalha(G, B, players, now, dt, rnd, ev) {
     if (d > def.raio + 2.2) { b.x += Math.sin(b.yaw) * v * dt; b.z += Math.cos(b.yaw) * v * dt; }
     b.correndo = corre;
     limitar(b);
-    if (now >= B.proxAtk) {
-      const nome = escolherAtaque(B, def, d, rnd);
+    const giro = def.giro && !B.giroFeito && B.hp <= GIRO_HP; // chegou em 1.500 de vida: o giro vem na hora
+    if (now >= B.proxAtk || giro) {
+      if (giro) { B.giroFeito = true; B.giroDano = def.giro; }
+      const nome = giro ? 'giro' : escolherAtaque(B, def, d, rnd);
       const pl = plano(B, nome, alvo, now, rnd);
       b.est = 'atk'; b.atk = nome; b.desde = now; b.prep = pl.prep; b.exec = pl.exec; b.ate = now + pl.prep + pl.exec; b.ultimo = nome; b.yaw = ang(dx, dz);
       b.extra = pl.extra; b.alvoXZ = alvo.slice();
@@ -387,12 +397,13 @@ function tickBatalha(G, B, players, now, dt, rnd, ev) {
       else if (I.tipo === 'anel') { const r = I.r0 + I.v * (now - I.t) / 1000, d = Math.hypot(x - I.x, z - I.z); acertou = Math.abs(d - r) < I.larg / 2 + 0.3 && noChao(o); kbDir = [x - I.x, z - I.z]; }
       else if (I.tipo === 'faixa') { const q = segDist(x, z, I.x0, I.z0, I.x1, I.z1); let k = 1; if (I.fx === 'investida') { k = clamp((now - I.t) / (I.ate - I.t), 0, 1); const bx = I.x0 + (I.x1 - I.x0) * k, bz = I.z0 + (I.z1 - I.z0) * k; acertou = Math.hypot(x - bx, z - bz) < def.raio + 0.8; } else acertou = q.d < I.larg / 2 + 0.25 && noChao(o); kbDir = [I.x1 - I.x0, I.z1 - I.z0]; if (I.fx !== 'investida') kbDir = [x - (I.x0 + (I.x1 - I.x0) * q.t), z - (I.z0 + (I.z1 - I.z0) * q.t)]; }
       else if (I.tipo === 'leque') { const yawI = I.yaw + (I.varre ? Math.sin((now - I.t) / 1000 * 2.4) * I.varre : 0), dx = x - I.x, dz = z - I.z, d = Math.hypot(dx, dz); let da = Math.abs(((ang(dx, dz) - yawI + Math.PI * 3) % (Math.PI * 2)) - Math.PI); acertou = d < I.len && d > 0.2 && da < I.abre && o.pos[1] < ARENA.y + 2.5; kbDir = [dx, dz]; }
+      else if (I.tipo === 'todos') { acertou = true; kbDir = [x - b.x, z - b.z]; P.imune = 0; }
       else if (I.tipo === 'broca') { const p = posBroca(I, now); acertou = Math.hypot(x - p[0], z - p[1]) < I.larg / 2 + 0.5 && o.pos[1] < ARENA.y + 2; kbDir = [x - p[0], z - p[1]]; }
       if (!acertou) continue;
       const kd = Math.hypot(kbDir[0], kbDir[1]) || 1, kb = [kbDir[0] / kd * (I.kb || 6), kbDir[1] / kd * (I.kb || 6), I.voa ? 5.5 : 2.5];
       if (I.dps) { P.acum = (P.acum || 0) + I.dps * dt; if (P.acum >= 6) { const d = Math.floor(P.acum); P.acum -= d; P.imune = 0; golpe(B, s, o, d, [0, 0, 0], now, ev, I.fx); } continue; }
       I.hit.add(s);
-      golpe(B, s, o, I.dano, kb, now, ev, I.fx);
+      golpe(B, s, o, I.exato ? I.dano / DANO[B.nivel] : I.dano, kb, now, ev, I.fx); // exato: o dano é esse mesmo, sem o multiplicador do nível
     }
     if (I.poca && !I.pocaFeita) { I.pocaFeita = true; B.pocas.push({ x: I.x, z: I.z, r: I.poca.r, dps: I.poca.dps, ate: now + I.poca.ms }); }
     if (now >= fimI) B.impactos.splice(i, 1);

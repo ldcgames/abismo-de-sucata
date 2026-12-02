@@ -961,7 +961,7 @@ test('guardiões: convite com 15 s, quem aceita vai junto, prêmio dividido e pe
   const d0 = [A.profile.dinheiro, B.profile.dinheiro];
   A.profile.armas.sniper = true; A.profile.municao.sniper = 40;
   for (const P of [A, B]) { const c = arenaCentro(Bt.arena); P.pos = [c[0], ARENA.y, c[2] - 18]; }
-  let tiros = 0, t = T0 + 17000;
+  let tiros = 0, t = T0 + 17000; const evsLuta = [];
   while (r.guardioes.lista.get(ini.id)?.fase !== 'vitoria' && tiros < 400) {
     const b = Bt.boss, c = arenaCentro(Bt.arena);
     const alvo = [c[0] + b.x + Math.sin(b.yaw) * 1.05, ARENA.y + 3.75, c[2] + b.z + Math.cos(b.yaw) * 1.05];
@@ -970,9 +970,15 @@ test('guardiões: convite com 15 s, quem aceita vai junto, prêmio dividido e pe
     r.action('N', { tipo: 'atirar', arma: 'sniper', dir: [alvo[0] - boca[0], alvo[1] - boca[1], alvo[2] - boca[2]] }, t);
     tiros++; t += 300;
     for (const s of Bt.part.values()) { s.hp = VIDA_JOGADOR; s.vivo = true; } // ninguém morre neste teste
-    A.batalha = B.batalha = Bt.id; r.tick(t, 0.05);
+    A.batalha = B.batalha = Bt.id; evsLuta.push(...r.tick(t, 0.05));
+    for (let k = 0; k < 5 && Bt.boss.atk === 'giro'; k++) { t += 300; evsLuta.push(...r.tick(t, 0.05)); } // deixa o giro acontecer
   }
   assert.equal(Bt.fase, 'vitoria', 'o guardião cai com as armas do jogo (' + tiros + ' tiros)');
+  // com 1.500 de vida o médio abre os braços e gira uma vez: 25 de dano em todo mundo da sala
+  const giros = evsLuta.filter((e) => e.t === 'guardiao_ataque' && e.atk === 'giro');
+  assert.equal(giros.length, 1, 'um giro só');
+  const golpesGiro = evsLuta.filter((e) => e.t === 'guardiao_golpe' && e.tipo === 'giro');
+  assert.deepEqual(golpesGiro.map((e) => e.slot).sort(), ['L', 'N'], 'pega os dois'); assert.ok(golpesGiro.every((e) => e.dano === 25));
   ev = tickAte(r, t, t + 5000);
   const vit = ev.find((e) => e.t === 'guardiao_vitoria'); assert.ok(vit);
   assert.equal(vit.parte, Math.floor(GUARDIOES.medio.premio / 2), 'prêmio dividido entre os 2');

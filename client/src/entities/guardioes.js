@@ -563,7 +563,10 @@ export class Guardiao {
     if (rig.broca) { this.giroBroca += dt * (st.atk === 'broca' || st.atk === 'cavar' ? 22 : 5); rig.broca.rot(0, this.giroBroca, 0); rig.broca.visible = !st.brocaSolta; }
     if (rig.queixo) rig.queixo.rot(this.abreBoca || 0.08, 0, 0);
     // posição no mundo
-    this.root.at(st.pos[0], st.pos[1], st.pos[2]).rot(0, st.yaw, 0);
+    // giro: o corpo roda rápido durante a execução e desacelera no fim
+    let giro = 0;
+    if (st.atk === 'giro' && st.est === 'atk' && st.tAtk > st.prep) { const e = st.tAtk - st.prep, L = st.exec; giro = e < L ? (e * 9 - Math.max(0, e - L + 0.6) ** 2 * 7.5) : 0; }
+    this.root.at(st.pos[0], st.pos[1], st.pos[2]).rot(0, st.yaw + giro, 0);
     this.root.visible = !st.escondido;
   }
   poseIntro(P, tf, t) {
@@ -670,6 +673,12 @@ export class Guardiao {
         if (x < pr) { const k = ease(x / pr); return { ...P, sE: [-2.0 * k, 0, 0.9 * k], cE: -1.2 * k, twist: -0.55 * k, lean: 0.2 }; }
         const k = ease(e / 0.2);
         return { ...P, sE: [lerp(-2.0, -0.6, k), 0, lerp(0.9, -0.6, k)], cE: lerp(-1.2, -0.3, k), twist: lerp(-0.55, 0.7, k), lean: 0.45, pE: [-0.3 * k, 0] };
+      }
+      case 'giro': {
+        // abre os braços bem abertos (preparo) e gira o corpo inteiro (o giro do corpo é feito no update)
+        const k = ease(x / Math.min(pr, 0.8));
+        this.abreBoca = 0.3 + 0.4 * k;
+        return { ...P, sE: [-0.15 * k, 0, 1.45 * k], sD: [-0.15 * k, 0, 1.45 * k], cE: -0.15 * k, cD: -0.15 * k, lean: -0.1 * k, hp: -0.3 * k, agacha: 0.1 * k, y: x < pr ? Math.sin(t * 34) * 0.03 * k : 0 };
       }
       case 'tremor': {
         if (x < pr) { const k = ease(x / pr); this.abreBoca = 0.7 * k; return { ...P, lean: lerp(P.lean || 0, -0.35, k), agacha: 0.15 * k, sE: [-2.7 * k, 0, 0.7], sD: [-2.7 * k, 0, 0.6], cE: -0.6, cD: -0.3, hp: -0.7 * k, y: Math.sin(t * 30) * 0.04 * k, jE: 0.1, jD: 0.1 }; }

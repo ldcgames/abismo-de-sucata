@@ -30,6 +30,7 @@ const AVISO = {
   broca: '🌀 BROCA! Saia da linha — ela volta!',
   garras: '✋ Garras! Afaste-se!',
   tremor: '⛰️ O teto vai desabar! Saia dos círculos!',
+  giro: '🌪️ GIRO! Ele abriu os braços — o golpe pega TODO MUNDO na sala! Se você estiver com pouca vida, cuidado!',
 };
 const COR_MARCA = [1, 0.12, 0.05];
 
@@ -249,10 +250,15 @@ export const GuardioesJogo = {
       case 'guardiao_ataque':
         if (!meu(e.id)) return true;
         this.gAtk = { ...e, local: performance.now() - 40 };
-        for (const I of e.imp) if (!I.segue) this.gMarca(I, this.gAtk);
+        for (const I of e.imp) if (!I.segue && I.tipo !== 'todos') this.gMarca(I, this.gAtk);
         this.gAvisoTxt = { txt: AVISO[e.atk] || 'Cuidado!', ate: performance.now() + Math.min(3200, e.prep + 600) };
         this.audio.blip(e.atk === 'onda' || e.atk === 'tremor' ? 90 : 200, 1.2, 'sawtooth', 0.06, 80);
         if (e.atk === 'cavar') { this.gBrocaSom = true; }
+        if (e.atk === 'giro') {
+          // giro: a sala toda treme e um vendaval de poeira sai dele (o dano vem para todos)
+          this.audio.blip(70, 2.4, 'sawtooth', 0.12, 160);
+          setTimeout(() => { if (!this.gBat) return; const p = this.gW(e.pos[0], e.pos[1], 0.2); for (let k = 0; k < 4; k++) setTimeout(() => this.gPoeira(p, 50, 14), k * 300); this.shake = 1.2; this.audio.noise?.(1.6, 120, 0.6, 1); }, e.prep + 500);
+        }
         return true;
       case 'guardiao_marca': {
         if (!meu(e.id) || !this.gAtk) return true;
