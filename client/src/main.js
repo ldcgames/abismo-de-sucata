@@ -9,10 +9,9 @@ import { Fauna, makeFishGeo } from './world/fauna.js';
 import { computeEnv } from './world/env.js';
 import { Character, makeRod } from './entities/character.js';
 import { buildSubModel, SubController } from './entities/submarine.js';
-import { Station, fishNode, fishCutNode, textQuad } from './entities/station.js';
+import { Station, fishNode, fishCutNode, textQuad, PLACAR_X, PLACAR_Z } from './entities/station.js';
 import { itemNode, itemMesh } from './entities/items.js';
 import { weaponNode, rocketGeo } from './entities/weapons.js';
-import { Statue } from './entities/statue.js';
 import { Particles } from './systems/particles.js';
 import { Audio } from './systems/audio.js';
 import { Input } from './systems/input.js';
@@ -24,7 +23,7 @@ import { SoloNet, OnlineNet, servidorDisponivel, serverUrl, carregarSolo, listar
 import { CELULAR, iniciarCelular, telaCheia } from './ui/celular.js';
 import { Pausa, lerConfig, salvarConfig, presetGrafico, limparUrlSala } from './ui/pausa.js';
 import { subStats, varaStats, estaNaEstacao, cargaUso, multDinheiro } from '../shared/rules.js';
-import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, chaoEstatua, colidirPedras, CAV, cavXZ, ARENA } from '../shared/world.js';
+import { terrainHeight, navSDF, STATIONS, stationById, PLAY_R, SLIDE_R, LAKE_R, depthZone, isNight, hourOfDay, SHAFT_C, CAVES, ESTATUA, estatuaDaEstacao, colidirPedras, CAV, cavXZ, ARENA } from '../shared/world.js';
 import { ESPECIES, SUCATA, CORES_JOGADOR, TROLL, ENERGIA, ARMAS, ARMAS_ORDEM, ESTATUA_PECAS, LIXO, MOCHILA, PEIXARIA, MESA_PEIXE, massaPeixe, capPeixes, capSaco, multNado } from '../shared/data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -160,7 +159,6 @@ class Game {
     this.setLoading('Construindo as estações…'); await frame();
     this.stations = {};
     for (const s of STATIONS) { const st = new Station(this.R, s.id); this.stations[s.id] = st; this.scene.add(st.root); st.updateVisual(null, 0, ''); }
-    this.statue = new Statue(this.R); this.scene.add(this.statue.root);
     // marcador de onde o peixe vai cair (aparece com G)
     { const g = new Geo(); g.put(torus(0.6, 0.07, 28, 6), [0, 0, 0], [0, 0, 0], 1, [1, 0.45, 0.2]); g.put(cylinder(0.12, 0.12, 0.04, 12), [0, 0, 0], [0, 0, 0], 1, [1, 0.8, 0.3]);
       this.miraMarca = new Node('mira_peixe'); this.miraMarca.mesh = this.R.createMesh(g, { emissive: [1, 0.45, 0.15], glow: 1.4, castShadow: false }); this.miraMarca.visible = false; this.scene.add(this.miraMarca);
@@ -658,9 +656,6 @@ class Game {
     if (!this.me.arma || this.me.modo !== 'terra') { $('hudArma').hidden = true; this.zoom = false; }
     $('miraArma').hidden = !(this.me.arma && this.me.modo === 'terra' && !this.zoom);
     $('luneta').hidden = !this.zoom;
-    // estátua mostra o SEU progresso (cada jogador monta a sua)
-    const ek = this.perfil.estatua.colocadas.join(',');
-    if (this.statueKey !== ek) { this.statueKey = ek; this.statue.atualizar(this.perfil.estatua.colocadas, multDinheiro(this.perfil)); }
     this.updateHeld(ch, p.mao, 'local');
     // remotos
     this.updateRemotes(dt);
@@ -676,6 +671,12 @@ class Game {
       else if (this.remotos[s.id]) { const r = this.remotos[s.id]; est = { ...r.estacao, depositoN: r.estacao.cargaN || 0, peixariaEst: r.peixaria || null }; cor = r.cor; nome = r.nome; }
       st.updateVisual(est, cor, nome);
       st.animateFish(dt, this.t);
+      if (st.ativa) {
+        // estátua do dono (cada um tem a sua, ao lado do tanque) · bandeira tremulando · placares do mundo aberto
+        st.setEstatua(s.id === this.slot ? p.estatua.colocadas : (this.remotos[s.id]?.estacao?.estatua || []), nome);
+        st.animarBandeira(this.t);
+        if (this.net.publica && this.net.ranking) st.setRanking(this.net.ranking); else st.esconderRanking();
+      }
     }
     // submarinos (modelos + guindastes)
     this.updateSubModels(dt);
@@ -736,6 +737,12 @@ class Game {
     return [Math.sin(this.me.camYaw) * cy, Math.sin(this.me.camPitch), Math.cos(this.me.camYaw) * cy];
   }
 
+  // perto dos placares do ranking (na minha estação)
+  pertoDoPlacar() {
+    const st = this.stations[this.slot]; if (!st?.placares) return false;
+    const l = st.toLocal(this.me.pos);
+    return l[0] < PLACAR_X + 4 && l[0] > PLACAR_X && PLACAR_Z.some((z) => Math.abs(l[2] - z) < 2.2);
+  }
   // ------------------------------------------------------------ andar / nadar
   groundAt(x, z, y) {
     // caverna dos guardiões (escada, túnel, salão) e arenas (y: altura de quem pergunta; a câmera passa a dela)
@@ -747,13 +754,9 @@ class Game {
       if (Math.abs(l[0]) < 17 && l[2] > -13 && l[2] < 17) h = Math.max(h, 1.55);
       if (Math.abs(l[0]) < 2.1 && l[2] >= 14 && l[2] < s.zDockEnd) h = Math.max(h, 1.28);
     }
-    // degraus da praça da estátua
-    const he = chaoEstatua(x, z); if (he !== null) h = Math.max(h, he);
     return h;
   }
   collideStations(pos, raio = 0.35) {
-    // bloco de mármore da estátua
-    { const R = 2.45 * ESTATUA.escala + (raio - 0.35), dx = pos[0] - ESTATUA.x, dz = pos[2] - ESTATUA.z, d = Math.hypot(dx, dz) || 1; if (d < R) { pos[0] = ESTATUA.x + (dx / d) * R; pos[2] = ESTATUA.z + (dz / d) * R; } }
     for (const s of Object.values(this.stations)) {
       if (!s.ativa) continue;
       const l = s.toLocal(pos);
@@ -823,7 +826,9 @@ class Game {
     const subida = gNew - gOld;
     const step = Math.hypot(me.vel[0], me.vel[2]) * dt + 1e-4;
     // parede invisível de segurança (acima da encosta de escorregar, caso algo dê errado)
-    if ((r < PLAY_R || this.zonaGuardioes(nx, nz)) && (me.escorrega || me.voo || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
+    // nadando: dá para sair pela margem mesmo onde ela é íngreme e subir na borda da plataforma (até 1,7 m) — antes travava
+    const saiDaAgua = nad && gNew <= 1.7;
+    if ((r < PLAY_R || this.zonaGuardioes(nx, nz)) && (me.escorrega || me.voo || saiDaAgua || !(subida / step > 1.4 && gNew > me.pos[1] + 0.45))) { me.pos[0] = nx; me.pos[2] = nz; }
     else { me.vel[0] *= 0.2; me.vel[2] *= 0.2; }
     this.collideStations(me.pos);
     colidirPedras(me.pos); // pedras do lago e da margem
@@ -960,7 +965,10 @@ class Game {
         if (best.id === 'aquario') txt = p.mao ? `<kbd>E</kbd>Colocar ${ESPECIES[p.mao.esp].nome} no ${best.txt}` : `<kbd>E</kbd>${best.txt}: ver e pegar os peixes`;
         if (best.id === 'tinta') txt = p.mao && ESPECIES[p.mao.esp].tinta ? `<kbd>E</kbd>Fabricar bolsas com a lula (+2) · você tem ${p.baloes}/10` : `Fábrica de bolsas: traga uma LULA na mão · bolsas ${p.baloes}/10`;
         if (livre && I.hit('KeyE')) this.interagir(best.id);
-      } else if (!p.mao && Math.hypot(me.pos[0] - ESTATUA.x, me.pos[2] - ESTATUA.z) < 11) {
+      } else if (!p.mao && (this.rankPerto = this.net.publica && this.net.ranking && this.pertoDoPlacar())) {
+        txt = `<kbd>E</kbd>Ver o ranking completo <span class="nota">(TOP DINHEIRO e CAÇADORES DE CHEFÕES · o top 50 do mundo aberto)</span>`;
+        if (livre && I.hit('KeyE')) this.ui.abrir('ranking');
+      } else if (!p.mao && (() => { const e = estatuaDaEstacao(this.slot); return e && Math.hypot(me.pos[0] - e[0], me.pos[2] - e[1]) < 4.5; })()) {
         const n = p.estatua.colocadas.length;
         txt = n >= ESTATUA_PECAS.length ? `🏆 Estátua completa · multiplicador ×${multDinheiro(p)}` : ([...p.carga, ...p.deposito].some((x) => x.tipo.startsWith('estatua_')) ? `<kbd>E</kbd>Colocar peças na estátua <span class="nota">(${n}/${ESTATUA_PECAS.length} · ×${multDinheiro(p)})</span>` : `🗿 Estátua ${n}/${ESTATUA_PECAS.length} · ×${multDinheiro(p)} — <b>conquiste as peças batalhando com os bosses na caverna</b>`);
         if (livre && I.hit('KeyE') && n < ESTATUA_PECAS.length) this.acao({ tipo: 'estatua_colocar' });
@@ -1221,7 +1229,7 @@ class Game {
   // estátua completa: fica dourada e o jogador "zera" o jogo (pode continuar jogando)
   zerou() {
     $('zerou').hidden = false; clearTimeout(this.zerouT); this.zerouT = setTimeout(() => { $('zerou').hidden = true; }, 9000);
-    const top = [ESTATUA.x, ESTATUA.y + 9, ESTATUA.z];
+    const ep = estatuaDaEstacao(this.slot) || [ESTATUA.x, ESTATUA.z], top = [ep[0], 7, ep[1]];
     for (let k = 0; k < 6; k++) setTimeout(() => { this.particles.confetti([top[0] + (Math.random() - 0.5) * 6, top[1], top[2] + (Math.random() - 0.5) * 6], 60); this.audio.blip(660 + k * 110, 0.25, 'square', 0.06); }, k * 350);
     setTimeout(() => this.audio.coin(), 2200);
   }
@@ -1953,7 +1961,7 @@ class Game {
     { const cp = this.cam.pos, longe = sub ? 120 : 95; this.itemsRoot.children.forEach((n) => { const dy = Math.abs(n.pos[1] - cp[1]); n.visible = dy < 220 && Math.hypot(n.pos[0] - cp[0], n.pos[2] - cp[2]) < longe + dy * 0.5; }); }
     // na arena dos guardiões (bem no alto, fechada) o resto do mundo não aparece: nem desenha
     const naArena = this.cam.pos[1] > ARENA.y - 100;
-    for (const n of [this.terreno, this.shaft, this.veg.root, this.fauna.root, this.statue.root, this.itemsRoot, this.rochasNo, this.naufragios]) n.visible = !naArena;
+    for (const n of [this.terreno, this.shaft, this.veg.root, this.fauna.root, this.itemsRoot, this.rochasNo, this.naufragios]) n.visible = !naArena;
     if (naArena) for (const st of Object.values(this.stations)) st.root.visible = false;
     if (this.gCav) {
       const dc = Math.hypot(this.gCav.centro[0] - this.cam.pos[0], this.gCav.centro[2] - this.cam.pos[2]);
@@ -2043,4 +2051,5 @@ function frame() { return new Promise((r) => requestAnimationFrame(() => r())); 
 setupMenu();
 // atalho para testes automatizados: ?auto=solo inicia direto
 if (params.get('auto') === 'solo') setTimeout(() => $('btSolo').click(), 50);
+if (params.get('auto') === 'mundo') setTimeout(() => $('btMundo').click(), 50);
 export { Game };

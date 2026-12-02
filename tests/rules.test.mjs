@@ -227,7 +227,7 @@ test('migração de perfil antigo preenche campos novos', () => {
 // ---------------- v0.5: lixo da margem, armas, estátua ----------------
 import { ARMAS, ESTATUA_PECAS } from '../shared/data.js';
 import { multDinheiro, landTrashSpot, premioMissao, progresso } from '../shared/rules.js';
-import { ESTATUA } from '../shared/world.js';
+import { ESTATUA, estatuaDaEstacao } from '../shared/world.js';
 
 test('lixo da margem: cata a pé (perto), fica na mão, E guarda no saco e vende com o multiplicador', () => {
   const r = mkRoom(); r.join(np('a'), 'N', T0); const pl = r.players.get('N'); const p = pl.profile;
@@ -290,7 +290,10 @@ test('estátua: peças em ordem, guardar a que não encaixa, multiplicador até 
   const r = mkRoom(); r.join(np('a'), 'N', T0); const pl = r.players.get('N'); const p = pl.profile;
   // as peças não ficam mais no fundo do lago (vêm dos guardiões); peças antigas guardadas ainda encaixam
   assert.equal(Object.values(r.world.items).filter((x) => x.tipo.startsWith('estatua_')).length, 0, 'nenhuma peça no lago');
+  // a estátua agora é de cada um, na própria estação (ao lado do tanque); longe dela não coloca
   pl.modo = 'terra'; pl.pos = [ESTATUA.x + 3, 1.6, ESTATUA.z];
+  p.deposito.push({ uid: 'x0', tipo: 'estatua_tenis_d' }); assert.match(r.action('N', { tipo: 'estatua_colocar' }, T0).res.msg, /sua estátua/); p.deposito.pop();
+  { const e = estatuaDaEstacao('N'); pl.pos = [e[0] + 2, 1.6, e[1]]; }
   // perna sem tênis: não encaixa
   p.deposito.push({ uid: 'x1', tipo: 'estatua_perna_e' });
   const r1 = r.action('N', { tipo: 'estatua_colocar' }, T0).res;

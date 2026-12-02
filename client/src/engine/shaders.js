@@ -69,8 +69,13 @@ float cavFator(vec3 w) {
   vec2 q = w.xz - uCavO; vec2 sd = vec2(-uCavD.y, uCavD.x);
   float u = dot(q, uCavD), v = dot(q, sd);
   if (u < -14. || u > 40. || abs(v) > 20.) return 0.;
-  float d = min(cavBox(vec2(u + 2.35, v), vec2(10.35, 3.6)), length(vec2(u - 21., v)) - 15.5);
-  return (1. - smoothstep(-0.4, 2.2, d)) * smoothstep(-13.4, -9.5, u) * (1. - smoothstep(uCavFY + 14., uCavFY + 17., w.y));
+  float dT = cavBox(vec2(u + 2.35, v), vec2(10.35, 3.6)), dS = length(vec2(u - 21., v)) - 15.5;
+  // só embaixo do teto de verdade (túnel ~5,6 m, salão até 12,5 m): o morro POR CIMA da caverna não escurece
+  // (antes valia até 14 m acima do chão e aparecia um quadrado escuro no morro, em cima do túnel)
+  float kS = min(1., max(0., -dS) / 6.), tetoS = 12.5 * sqrt(max(0., 1. - (1. - kS) * (1. - kS)));
+  float fT = (1. - smoothstep(-0.4, 2.2, dT)) * (1. - smoothstep(uCavFY + 6.3, uCavFY + 7.3, w.y));
+  float fS = (1. - smoothstep(-0.4, 2.2, dS)) * (1. - smoothstep(uCavFY + tetoS + 0.6, uCavFY + tetoS + 1.6, w.y));
+  return max(fT, fS) * smoothstep(-13.4, -9.5, u);
 }
 uniform sampler2DShadow uShadow; uniform mat4 uShadowMat; uniform float uShadowOn;
 out vec4 fragColor;

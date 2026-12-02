@@ -260,16 +260,17 @@ const vozSolo = await ev(async () => { const g = __jogo; g.input.press('KeyM'); 
 check(/amigos/.test(vozSolo), 'M no modo solo explica que a voz é para jogar com amigos', vozSolo);
 const est = await ev(async () => {
   const w = await import('/shared/world.js'); const g = __jogo;
-  const al = [w.ESTATUA.x - 6, 0, w.ESTATUA.z + 2];
+  const al = g.stations[g.slot].toWorld(w.ESTATUA_LOCAL.x, 0, w.ESTATUA_LOCAL.z + 2.4); // a estátua agora fica na própria estação
   for (let k = 0; k < 900; k++) { const d = [al[0] - g.me.pos[0], al[2] - g.me.pos[2]]; const L = Math.hypot(d[0], d[1]); if (L < 0.3) break; const st = Math.min(1.2, L) / L; const nx = g.me.pos[0] + d[0] * st, nz = g.me.pos[2] + d[1] * st; g.me.pos = [nx, g.groundAt(nx, nz) + 0.05, nz]; g.me.vel = [0, 0, 0]; g.me.escorrega = null; g.step(5); await new Promise((r) => setTimeout(r, 25)); }
   g.perfil.deposito.push({ uid: 'e2e_t', tipo: 'estatua_tenis_e' });
   g.input.press('KeyE'); g.step(1); await new Promise((r) => setTimeout(r, 300)); g.step(3);
-  return { col: g.perfil.estatua.colocadas.slice(), mult: g.statue.placaTxt, vis: g.statue.pecas.tenis_e.n.visible };
+  const S = g.stations[g.slot].estatua; return { col: g.perfil.estatua.colocadas.slice(), mult: S.placaTxt, vis: S.pecas.tenis_e.n.visible };
 });
 check(est.col.includes('tenis_e') && est.vis, 'E na estátua coloca a peça (aparece enferrujada)', JSON.stringify(est));
 check(/×1\.6/.test(est.mult), 'placa mostra o multiplicador novo', est.mult);
 const voo = await ev(async () => {
-  const g = __jogo; const p0 = g.me.pos.slice();
+  const g = __jogo; { const w = g.stations[g.slot].toWorld(-4, 0, -24); g.me.pos = [w[0], g.groundAt(w[0], w[2]), w[2]]; g.me.vel = [0, 0, 0]; g.step(3); } // campo aberto atrás da base (a estátua agora fica na base)
+  const p0 = g.me.pos.slice();
   g.onEvents([{ t: 'atordoado', alvo: g.slot, por: 'L', ms: 7000, arma: 'bazuca', empurrao: [16 * Math.sin(g.me.yaw + Math.PI), 11, 16 * Math.cos(g.me.yaw + Math.PI)] }]);
   let maxY = 0; for (let i = 0; i < 120; i++) { g.step(1); maxY = Math.max(maxY, g.me.pos[1] - p0[1]); }
   const txt = document.querySelector('#acertado .t').textContent;

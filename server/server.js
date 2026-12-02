@@ -13,6 +13,7 @@ import { Store, assinar, copiaValida } from './store.js';
 import { progresso, migrateProfile } from '../shared/rules.js';
 import { CORES_JOGADOR } from '../shared/data.js';
 import { testeCair } from '../shared/bosses.js';
+import { Ranking } from './ranking.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..');
@@ -23,6 +24,7 @@ const PROTO = 1;
 const SEGREDO = process.env.SEGREDO || '';
 
 const store = new Store(DATA_DIR);
+const ranking = new Ranking(DATA_DIR, SEGREDO); // TOP DINHEIRO e CAÇADORES DE CHEFÕES (mundo aberto, todos os servidores)
 const rooms = new Map(); // salas abertas agora: code -> { room, clients:Set, vaziaDesde, meta }
 const MAX_SALAS_POR_CONTA = 12;
 // ---------- mundo aberto: servidores públicos (como no Roblox) ----------
@@ -82,6 +84,7 @@ function sincronizarPerfis(entry, evs, exceto) {
 function salvar(ws) {
   const ps = [];
   if (ws.entry && ws.conta) ps.push(store.salvarPerfil(perfilCode(ws.entry.meta), ws.conta.id));
+  if (ws.entry?.meta.publica && ws.conta && ws.profile) ranking.atualizar(ws.conta.id, ws.profile);
   if (ws.entry && !ws.entry.meta.publica) { ws.entry.meta.tempoJogo = ws.entry.room.worldTime(Date.now()); ps.push(store.salvarSala(ws.entry.room.code)); }
   return Promise.all(ps);
 }
@@ -128,6 +131,7 @@ async function entrar(ws, meta, pref) {
   await salvar(ws);
   agendarCopia(entry, 300);
   send(ws, { t: 'sala', code: meta.code, nome: meta.nome, slot: r.slot, reconectou: !!r.reconectou, mundo: entry.room.worldSnapshot(), snap: entry.room.snapshot(), perfil: profile, host: meta.dono === conta.id, publica: !!meta.publica });
+  if (meta.publica) enviarRanking(ws, true);
   broadcast(entry, { t: 'ev', ev: [{ t: 'entrou', slot: r.slot, nome: conta.nome }] }, ws);
   console.log(`[sala ${meta.code}] ${conta.nome} entrou na ${r.slot} (${entry.room.players.size}/5)`);
 }
@@ -161,7 +165,7 @@ function copiaPublicaValida(copia, id) {
 }
 async function enviarCopia(entry) {
   if (!entry.clients.size) return;
-  if (entry.meta.publica) { for (const c of entry.clients) { const cp = await copiaPublica(c); if (cp) send(c, { t: 'copia_publico', copia: cp }); } return; }
+  if (entry.meta.publica) { const cr = ranking.copia(); for (const c of entry.clients) { const cp = await copiaPublica(c); if (cp) send(c, { t: 'copia_publico', copia: cp }); send(c, { t: 'copia_ranking', copia: cr }); } return; }
   const copia = await copiaDaSala(entry.room.code); if (!copia) return;
   broadcast(entry, { t: 'copia', copia });
 }
@@ -259,6 +263,7 @@ async function handle(ws, m) {
         store.perfis.set(PUB + '/' + ws.conta.id, migrateProfile(m.copia.dados.perfil)); await store.salvarPerfil(PUB, ws.conta.id);
         console.log(`[mundo aberto] progresso de ${ws.conta.nome} voltou pela cópia do aparelho`);
       }
+      if (m.ranking && ranking.restaurar(m.ranking)) console.log('[ranking] voltou pela cópia do aparelho');
       // 1) se caiu há pouco, volta para o mesmo servidor; 2) o primeiro que não está cheio; 3) cria o próximo
       let alvo = -1;
       for (let i = 0; i < PUB_CHARS.length && alvo < 0; i++) { const e = rooms.get(pubCode(i)); if (e) for (const pl of e.room.players.values()) if (pl.profile.id === ws.conta.id) alvo = i; }
@@ -388,6 +393,18 @@ setInterval(() => {
     if (!entry.clients.size && entry.vaziaDesde && agora - entry.vaziaDesde > 5 * 60_000) { entry.meta.tempoJogo = entry.room.worldTime(agora); if (!entry.meta.publica) store.salvarSala(code); rooms.delete(code); console.log(`[sala ${code}] fechada (vazia, continua salva)`); }
   }
 }, 50);
+// ranking do mundo aberto: manda para quem está num servidor aberto quando muda (o top é do jogo todo; a posição é de cada um)
+function enviarRanking(ws, forcar = false) {
+  if (!ws.conta) return;
+  const msg = JSON.stringify(ranking.mensagem(ws.conta.id));
+  if (!forcar && msg === ws.rankUltimo) return;
+  ws.rankUltimo = msg; if (ws.readyState === 1) ws.send(msg);
+}
+setInterval(() => {
+  for (const entry of rooms.values()) if (entry.meta.publica) for (const c of entry.clients) if (c.conta && c.profile) ranking.atualizar(c.conta.id, c.profile);
+  for (const entry of rooms.values()) if (entry.meta.publica) for (const c of entry.clients) enviarRanking(c);
+}, 4000);
+setInterval(() => ranking.gravar(), 20000);
 // heartbeat: derruba conexões mortas
 setInterval(() => {
   for (const ws of wss.clients) { if (!ws.vivo) { ws.terminate(); continue; } ws.vivo = false; ws.ping(); if (ws.entry) salvar(ws); } // salvamento automático
@@ -397,6 +414,7 @@ setInterval(() => {
 // ao desligar o servidor (deploy/reinício), grava tudo antes de sair
 async function desligar() {
   const ps = []; for (const ws of wss.clients) if (ws.entry) ps.push(salvar(ws));
+  ps.push(ranking.gravar());
   await Promise.allSettled(ps); process.exit(0);
 }
 process.on('SIGTERM', desligar); process.on('SIGINT', desligar);

@@ -4,6 +4,7 @@
 // Métodos misturados na classe Game (main.js) com Object.assign(Game.prototype, Veiculos).
 import { VEICULOS, VEIC_ORDEM, CORES_JOGADOR, CORRIDA_CARRO, textoPremioCorridaCarro } from '../../shared/data.js';
 import { SLIDE_R, LAKE_R, ESTATUA, colidirPedras, colidirEscada } from '../../shared/world.js';
+const HELI_R = LAKE_R + 66, HELI_TETO = 42; // área de voo: até o pé dos morros (antes da caverna) e no máximo 42 m de altura
 import { damp, dampAngle, clamp, angDiff } from '../engine/math.js';
 import { modeloVeiculo, circulosVeiculo, animarVeiculo, abrirPortaDoLugar } from '../entities/veiculos.js';
 import { Node } from '../engine/renderer.js';
@@ -308,38 +309,58 @@ export const Veiculos = {
     const vir = livre ? clamp(I.axis('KeyD', 'KeyA') - tm[0], -1, 1) : 0;
     const sobe = livre ? (I.down('Space') ? 1 : 0) - (I.down('KeyC') || I.down('ShiftLeft') || I.down('ShiftRight') ? 1 : 0) : 0;
     C.motor = Math.min(1, (C.motor || 0) + dt * 0.45); // a hélice leva ~2 s para ganhar força
-    const gTerra = this.groundAt(C.pos[0], C.pos[2]), chao = gTerra < -0.3 ? 0.35 : gTerra;
+    const gTerra = this.groundAt(C.pos[0], C.pos[2]), naAgua = gTerra < -0.3, chao = naAgua ? 0 : gTerra;
     const alt = C.pos[1] - chao;
-    // vertical: sobe/desce com o botão, parado fica pairando; sem força suficiente não decola
+    // vertical: sobe/desce com o botão, parado fica pairando; sem força suficiente não decola. Teto fixo (HELI_TETO, altura do mundo)
     const alvoVy = C.motor < 0.7 ? Math.min(0, sobe) * 4 : sobe * 6.5;
     C.vy = damp(C.vy || 0, alt > 0.05 || alvoVy > 0 ? alvoVy : 0, 3, dt);
-    C.pos[1] += C.vy * dt;
+    if (C.pos[1] > HELI_TETO - 6 && C.vy > 0) C.vy *= clamp((HELI_TETO - C.pos[1]) / 6, 0, 1); // vai freando perto do teto
+    C.pos[1] = Math.min(HELI_TETO, C.pos[1] + C.vy * dt);
     if (C.pos[1] < chao) { C.pos[1] = chao; C.vy = Math.max(0, C.vy); }
-    if (C.pos[1] > chao + 70) { C.pos[1] = chao + 70; C.vy = Math.min(0, C.vy); }
+    // encostou na água: afunda como o carro (o veículo volta para a garagem e quem estava dentro sai nadando)
+    if (naAgua && C.pos[1] <= 0.05 && !this.afundando) {
+      this.afundando = true; this.particles.splash(C.pos[0], C.pos[2], this.t, 1.2); this.audio.splash(1);
+      this.acao({ tipo: 'veic_agua' }).finally(() => { this.afundando = false; });
+      this.sairDoVeiculo(true, true);
+      return;
+    }
     const noAr = C.pos[1] - chao > 0.35;
-    // horizontal: só no ar; inclina o nariz para onde vai
+    // horizontal: só no ar. A velocidade lateral é medida ANTES de mexer na frontal (antes era depois:
+    // a diferença virava "lateral" e era amortecida de novo — a ré quase não saía e a aceleração era lenta)
     const fw = [Math.sin(C.rot), Math.cos(C.rot)];
     let v = C.vx * fw[0] + C.vz * fw[1];
-    v = damp(v, noAr ? (frente >= 0 ? frente * spec.vmax : frente * spec.vmax * 0.35) : 0, noAr ? 1.1 : 6, dt);
-    if (noAr) C.rot += vir * spec.giro * dt;
     const lat = [C.vx - fw[0] * v, C.vz - fw[1] * v], k = Math.exp(-2.5 * dt);
+    const alvoV = noAr ? (frente >= 0 ? frente * spec.vmax : frente * spec.vmax * 0.4) : 0;
+    v = damp(v, alvoV, noAr ? (Math.sign(alvoV) !== Math.sign(v) && Math.abs(v) > 1 ? 1.8 : 1.1) : 6, dt);
+    if (noAr) C.rot += vir * spec.giro * dt;
     const fw2 = [Math.sin(C.rot), Math.cos(C.rot)];
     C.vx = fw2[0] * v + lat[0] * k; C.vz = fw2[1] * v + lat[1] * k;
+    // parede invisível antes dos morros e da caverna: freia suave e desliza junto da borda (sem quique / "vento")
+    const rAtual = Math.hypot(C.pos[0], C.pos[2]);
+    if (rAtual > HELI_R - 12) {
+      const nr = [C.pos[0] / rAtual, C.pos[2] / rAtual], vr = C.vx * nr[0] + C.vz * nr[1];
+      if (vr > 0) { const f = clamp((HELI_R - rAtual) / 12, 0, 1); C.vx -= nr[0] * vr * (1 - f); C.vz -= nr[1] * vr * (1 - f); }
+    }
     let nx = C.pos[0] + C.vx * dt, nz = C.pos[2] + C.vz * dt;
-    const r = Math.hypot(nx, nz), R = 380;
-    if (r > R) { nx *= R / r; nz *= R / r; C.vx *= 0.5; C.vz *= 0.5; }
-    // perto do chão: não atravessa morro, estação, árvore
-    const gN = this.groundAt(nx, nz), chaoN = gN < -0.3 ? 0.35 : gN;
-    if (chaoN > C.pos[1] + 0.5) { C.vx *= -0.3; C.vz *= -0.3; } else { C.pos[0] = nx; C.pos[2] = nz; }
-    if (C.pos[1] < chaoN) C.pos[1] = chaoN;
-    if (C.pos[1] - chaoN < 3) for (const [cx, cz, rr] of circulosVeiculo(C.tipo)) {
+    const r = Math.hypot(nx, nz);
+    if (r > HELI_R) { nx *= HELI_R / r; nz *= HELI_R / r; const nr = [nx / HELI_R, nz / HELI_R], vr = C.vx * nr[0] + C.vz * nr[1]; if (vr > 0) { C.vx -= nr[0] * vr; C.vz -= nr[1] * vr; } }
+    if (r > HELI_R - 12 && performance.now() > (this.avisoBordaHeli || 0)) { this.avisoBordaHeli = performance.now() + 6000; this.ui.aviso('Limite de voo: daqui para frente são os morros', 'info', 2200); }
+    // chão mais alto na frente (barranco, escada, telhado): não entra nele nem é jogado para cima — só desliza
+    const gN = this.groundAt(nx, nz), chaoN = gN < -0.3 ? 0 : gN;
+    if (chaoN > C.pos[1] + 0.4) {
+      const dx = nx - C.pos[0], dz = nz - C.pos[2], d = Math.hypot(dx, dz) || 1;
+      const vn = (C.vx * dx + C.vz * dz) / d; if (vn > 0) { C.vx -= dx / d * vn; C.vz -= dz / d * vn; }
+    } else { C.pos[0] = nx; C.pos[2] = nz; if (C.pos[1] < chaoN) C.pos[1] = chaoN; }
+    if (C.pos[1] - Math.max(chao, chaoN) < 3) for (const [cx, cz, rr] of circulosVeiculo(C.tipo)) {
       const c = aoMundo(C, [cx, 0, cz]), c0 = c.slice();
       this.collideStations(c, rr); colidirPedras(c, rr); this.colidirArvores(c, rr); colidirEscada(c, rr, true);
-      C.pos[0] += c[0] - c0[0]; C.pos[2] += c[2] - c0[2];
+      const ex = c[0] - c0[0], ez = c[2] - c0[2], el = Math.hypot(ex, ez);
+      if (el > 1e-4) { C.pos[0] += ex; C.pos[2] += ez; const vn = (C.vx * ex + C.vz * ez) / el; if (vn < 0) { C.vx -= ex / el * vn; C.vz -= ez / el * vn; } }
     }
+    const chaoF = (() => { const q = this.groundAt(C.pos[0], C.pos[2]); return q < -0.3 ? 0 : q; })();
     C.pitch = damp(C.pitch || 0, noAr ? (v / spec.vmax) * 0.2 : 0, 3, dt);
     C.roll = damp(C.roll || 0, noAr ? -vir * 0.14 * Math.min(1, Math.abs(v) / 8 + 0.4) : 0, 3, dt);
-    C.alt = C.pos[1] - chaoN;
+    C.alt = C.pos[1] - chaoF;
     C.v = v; C.velVec = [C.vx, C.vy, C.vz];
     if (livre && I.hit('KeyL')) { C.luz = !C.luz; this.audio.blip(900, 0.04, 'square', 0.04); }
   },

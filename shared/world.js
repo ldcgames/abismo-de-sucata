@@ -68,6 +68,9 @@ export const STATIONS = [
   };
 });
 export function stationById(id) { return STATIONS.find((s) => s.id === id); }
+// estátua de cada jogador: na própria estação, ao lado do tanque (onde ficava a placa com o nome)
+export const ESTATUA_LOCAL = { x: 10.3, z: -11.25 };
+export function estatuaDaEstacao(id) { const st = stationById(id); return st ? estacaoParaMundo(st, ESTATUA_LOCAL.x, ESTATUA_LOCAL.z) : null; }
 // coordenadas locais da estação (+z aponta para o lago) → mundo (mesma conta do cliente)
 export function estacaoParaMundo(st, x, z) {
   const yaw = Math.atan2(-st.dir[0], -st.dir[1]), c = Math.cos(yaw), s = Math.sin(yaw);
@@ -115,10 +118,6 @@ function stationFlatten(x, z) {
     const wi = 1 - smooth(0, 12, d);
     if (wi > w) w = wi;
   }
-  // praça da estátua
-  const de = Math.hypot(x - ESTATUA.x, z - ESTATUA.z);
-  const we = 1 - smooth(12, 20, de);
-  if (we > w) w = we;
   return w;
 }
 
@@ -200,7 +199,7 @@ function cavTerreno(x, z, h) {
   if (u < -36 || u > 45 || Math.abs(v) > 30) return h;
   // 1) o morro engrossa por cima da caverna (sobe suave até a boca: ninguém vê o salão por cima)
   const d = cavSDF(u, v);
-  if (d < 18) { const cob = CAV.FY + 9.5 + Math.max(0, -d) * 0.35 - Math.max(0, d) * 0.4; const w = (1 - smooth(0, 18, d)) * smooth(-17.5, -12.5, u); if (cob > h) h = h + (cob - h) * w; }
+  if (d < 24) { const cob = CAV.FY + 9.7 + Math.max(0, -d) * 0.35 - Math.max(0, d - 5) * 0.4; const w = (1 - smooth(5, 24, d)) * smooth(-17.5, -12.5, u); if (cob > h) h = h + (cob - h) * w; } // morro largo e liso por cima da caverna (a tampa da boca encaixa nele, sem degrau)
   // 2) corte da escada (os degraus ficam num entalhe do morro; a boca tem um patamar)
   // na frente do paredão o morro vira um patamar no nível do chão da caverna: o arco fica limpo, sem morro passando na boca
   if (u < CAV_BOCA_U + 0.4) {

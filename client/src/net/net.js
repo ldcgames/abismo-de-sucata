@@ -174,7 +174,7 @@ export class OnlineNet extends Emitter {
       case 'bemvindo':
         localStorage.setItem(this.credKey, JSON.stringify({ id: m.id, token: m.token }));
         if (this.ws?.readyState === 1) restaurarFaltando(this.ws, this.url, m.salas); // o servidor processa em ordem: restaura antes de entrar
-        if (this.publico) { let copia = null; try { copia = JSON.parse(localStorage.getItem('deeploot_copia_publico_' + this.url) || 'null'); } catch { /* */ } this.enviar({ t: 'entrar_publico', pref: this.slot || this.pref, copia }); }
+        if (this.publico) { let copia = null, ranking = null; try { copia = JSON.parse(localStorage.getItem('deeploot_copia_publico_' + this.url) || 'null'); ranking = JSON.parse(localStorage.getItem('deeploot_copia_ranking_' + this.url) || 'null'); } catch { /* */ } this.enviar({ t: 'entrar_publico', pref: this.slot || this.pref, copia, ranking }); }
         else if (this.slot && this.code) this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.slot }));
         else if (this.criar && !this.code) this.enviar(({ t: 'criar_sala' }));
         else this.enviar(({ t: 'entrar_sala', code: this.code, pref: this.pref }));
@@ -196,6 +196,8 @@ export class OnlineNet extends Emitter {
         break;
       case 'copia': guardarCopia(this.url, m.copia); break;
       case 'copia_publico': try { localStorage.setItem('deeploot_copia_publico_' + this.url, JSON.stringify(m.copia)); } catch { /* sem espaço */ } break;
+      case 'copia_ranking': try { localStorage.setItem('deeploot_copia_ranking_' + this.url, JSON.stringify(m.copia)); } catch { /* sem espaço */ } break;
+      case 'ranking': this.ranking = m; this.emit('ranking', m); break;
       case 'voz': this.emit('voz', m.de, m.d); break;
       case 'snap': this.emit('snap', m.snap, m.proj || []); break;
       case 'ev': this.emit('ev', m.ev); break;

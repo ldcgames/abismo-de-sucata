@@ -167,6 +167,10 @@ export class UI {
       html = this.g.painelCorridaHtml();
     } else if (this.aberto === 'porta') {
       $('painelTitulo').textContent = '🚪 Porta-cofre dos guardiões'; abas.innerHTML = ''; html = this.g.painelPortaHtml();
+    } else if (this.aberto === 'ranking') {
+      $('painelTitulo').textContent = '🏆 Ranking do mundo aberto';
+      setAbas([['dinheiro', '💰 TOP DINHEIRO'], ['chefoes', '⚔️ CAÇADORES DE CHEFÕES']]);
+      html = this.ranking(this.aba);
     } else if (this.aberto === 'sala') {
       $('painelTitulo').textContent = this.g.net.publica ? 'Mundo aberto' : 'Sala e convite';
       abas.innerHTML = '';
@@ -410,6 +414,18 @@ export class UI {
         ${feito ? '<div class="val"><b>Concluído</b></div>' : ativo ? (e.pronto ? this.btn('Entregar', { tipo: 'contrato_entregar', id: c.id }) : `<div class="falta">Falta: ${esc(e.falta)}</div>`) : this.btn('Aceitar', { tipo: 'contrato_aceitar', id: c.id })}</div>`;
     }
     return h + '</div>';
+  }
+  // top 50 do jogo todo (todos os servidores abertos, mesmo quem está offline) e a SUA posição
+  ranking(aba) {
+    const rk = this.g.net.ranking;
+    if (!rk) return '<p class="nota">O ranking aparece só no mundo aberto.</p>';
+    const din = aba !== 'chefoes', lista = din ? rk.dinheiro : rk.chefoes, pos = din ? rk.eu.d : rk.eu.c, val = din ? rk.eu.vd : rk.eu.vc;
+    const fmt = (v) => (din ? 'S$ ' + v.toLocaleString('pt-BR') : `${v.toLocaleString('pt-BR')} ${v === 1 ? 'chefão' : 'chefões'}`);
+    const linhas = lista.map(([nome, v, eu], i) => `<tr${eu ? ' class="eu" id="rankEu"' : ''}><td>${['🥇', '🥈', '🥉'][i] || i + 1 + 'º'}</td><td>${esc(nome)}${eu ? ' <b>(você)</b>' : ''}</td><td class="num">${fmt(v)}</td></tr>`).join('');
+    const voce = pos && pos <= 50 ? `Você está em <b>${pos}º lugar</b> com ${fmt(val)}` : `Você: <b>50+</b> · ${fmt(val)}${pos ? ` (${pos}º lugar)` : ''}`;
+    return `<p class="nota">${din ? 'Os 50 jogadores com mais dinheiro' : 'Quem mais derrotou guardiões na caverna (fácil, médio ou difícil contam igual)'} — de todos os servidores do mundo aberto, mesmo quem não está jogando agora.</p>
+      <div class="rank-voce">${voce}</div>
+      <div class="rank-lista"><table class="rank">${linhas || '<tr><td colspan="3">Ninguém ainda.</td></tr>'}</table></div>`;
   }
   inventario(p) {
     const st = subStats(p), u = cargaUso(p), vs = varaStats(p);

@@ -3,7 +3,7 @@
 // ESCADA): o que se vê é onde se pisa.
 import { Node } from '../engine/renderer.js';
 import { Geo, MAT, sphere, cylinder, box, rbox, icosphere, torus, lathe } from '../engine/geometry.js';
-import { CAV, CAV_SALAS, CAV_SALAO, CAV_PORTAS, CAV_BOCA_U, ESCADA, alturaEscada, cavXZ, cavSDF, cavYaw, terrainHeight, noise3 } from '../../shared/world.js';
+import { CAV, CAV_SALAS, CAV_SALAO, CAV_PORTAS, CAV_BOCA_U, ESCADA, alturaEscada, cavXZ, cavSDF, cavYaw, terrainHeight, terrainNormal, noise3 } from '../../shared/world.js';
 import { GUARDIOES } from '../../shared/bosses.js';
 import { textQuad } from './station.js';
 import { terrainColor } from '../world/terrain.js';
@@ -139,23 +139,25 @@ function paredao() {
 }
 function tetoBoca() {
   const g = new Geo();
-  const P = 0.8, uA = UF - 0.7, uB = 8, vA = -11.5, vB = 11.5;
+  const P = 0.8, uA = UF - 0.7, uB = 14, vA = -17.5, vB = 17.5; // passa bem do buraco do terreno: as bordas descem no morro longe dos vértices rebaixados
   const NU = Math.ceil((uB - uA) / P), NV = Math.ceil((vB - vA) / P);
   for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) {
     const u = uA + i * P, v = vA + j * P; const [x, z] = cavXZ(u, v);
-    let y = Math.max(terrainHeight(x, z), u < UF + 3 ? alturaTetoBoca(v) : 0, FY + 8.6);
-    y += 0.25 + noise3(u * 0.5, 2, v * 0.5) * 0.35;
+    // nas bordas (lados e fundo) a tampa desce até o próprio morro: sem degrau nem "placa" saltada
+    const t = terrainHeight(x, z), w = smoothP(0, 2.6, Math.min(uB - u, v - vA, vB - v));
+    const wv = 1 - smoothP(8, 12, Math.abs(v)), alvo = Math.max(t, u < UF + 3 ? t + (alturaTetoBoca(v) - t) * wv : 0, Math.abs(v) < 5 ? FY + 8.6 : 0) + 0.2 + noise3(u * 0.5, 2, v * 0.5) * 0.25;
+    const y = t - 0.06 + (alvo - t + 0.06) * w;
     g.p.push(x, y, z); g.n.push(0, 1, 0); g.c.push(1, 1, 1, 0);
   }
   for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + 1, c = a + NV + 1, d = c + 1; g.i.push(a, b, c, b, d, c); }
   g.recomputeNormals();
   // mesma cor do morro em volta (antes era uma placa cinza/ferrugem que aparecia de longe)
-  for (let k = 0; k < g.p.length / 3; k++) { const c = terrainColor(g.p[k * 3], g.p[k * 3 + 1], g.p[k * 3 + 2], g.n[k * 3 + 1]); g.c[k * 4] = c[0]; g.c[k * 4 + 1] = c[1]; g.c[k * 4 + 2] = c[2]; g.c[k * 4 + 3] = 0; }
+  for (let k = 0; k < g.p.length / 3; k++) { const c = terrainColor(g.p[k * 3], g.p[k * 3 + 1], g.p[k * 3 + 2], Math.min(g.n[k * 3 + 1], terrainNormal(g.p[k * 3], g.p[k * 3 + 2])[1])); g.c[k * 4] = c[0]; g.c[k * 4 + 1] = c[1]; g.c[k * 4 + 2] = c[2]; g.c[k * 4 + 3] = 0; }
   return g;
 }
 // o terreno tira os quadrados que ficam inteiros atrás do paredão (a boca e o teto de pedra ocupam o lugar)
 export function buracoBoca(x0, z0, x1, z1) {
-  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const u = x * CAV.d[0] + z * CAV.d[1] - CAV.R0, v = x * CAV.s[0] + z * CAV.s[1]; if (u < UF + 0.2 || u > 7.5 || Math.abs(v) > 11) return false; }
+  for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { const u = x * CAV.d[0] + z * CAV.d[1] - CAV.R0, v = x * CAV.s[0] + z * CAV.s[1]; if (u < UF + 0.2 || u > 7.5 || Math.abs(v) > 8) return false; }
   return true;
 }
 

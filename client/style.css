@@ -401,3 +401,11 @@ h1.logoJogo img { filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)) drop-shadow(0 0
 .menu-novidades .nov b { display: block; color: #e8f8ff; font-size: .95rem; } .menu-novidades .nov small { display: block; opacity: .75; font-size: .8rem; margin-top: 2px; }
 @keyframes novEntra { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 @media (min-width: 1100px) and (min-height: 620px) { .menu-novidades { display: block; } }
+/* ranking do mundo aberto */
+.rank-voce { margin: 8px 0; padding: 8px 12px; border-radius: 10px; background: rgba(255, 214, 90, 0.14); border: 1px solid rgba(255, 214, 90, 0.45); color: #ffe9a3; }
+.rank-lista { max-height: 52vh; overflow-y: auto; border-radius: 10px; }
+table.rank { width: 100%; border-collapse: collapse; }
+table.rank td { padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+table.rank td:first-child { width: 3.2em; color: #c9b98f; font-weight: 800; }
+table.rank td.num { text-align: right; color: #9fe09a; font-weight: 700; }
+table.rank tr.eu td { background: rgba(255, 214, 90, 0.22); color: #ffe9a3; }

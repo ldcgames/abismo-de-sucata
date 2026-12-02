@@ -11,6 +11,9 @@ import { BARRACA_ARMAS, BARRACA_CORRIDA, BANCADA_PEIXE, MESA_PEIXE_POS, LOJA_CAR
 import { modeloVeiculo } from './veiculos.js';
 import { VEICULOS, VEIC_ORDEM } from '../../shared/data.js';
 import { ARMAS_ORDEM } from '../../shared/data.js';
+import { ESTATUA_LOCAL } from '../../shared/world.js';
+import { Statue } from './statue.js';
+import { multDinheiro } from '../../shared/rules.js';
 
 const CONC0 = [0.42, 0.41, 0.38];
 // ---------------- enfeites de aquário (cada um aparece uma vez só, para não poluir) ----------------
@@ -88,7 +91,8 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
   }
   c.fillStyle = opts.color || '#f3ead2'; c.textAlign = 'center'; c.textBaseline = 'middle';
   const lh = cv.height / (lines.length + 0.4);
-  lines.forEach((t, i) => {
+  if (opts.desenhar) opts.desenhar(c, cv.width, cv.height); // desenho próprio (placares)
+  else lines.forEach((t, i) => {
     let size = i === 0 ? lh * 0.62 : lh * 0.45;
     c.font = `${i === 0 ? '800' : '600'} ${size}px system-ui, Segoe UI, sans-serif`;
     const maxW = cv.width * 0.9, tw = c.measureText(t).width;
@@ -102,7 +106,7 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
   g.uv = [0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
   g.i = [0, 1, 2, 0, 2, 3];
   const n = new Node('texto');
-  n.mesh = R.createMesh(g, { shader: 'tex', tex: R.texture(cv), opacity: 1, billboard: !!opts.billboard, bright: opts.bright ?? 1, noDepth: !!opts.noDepth });
+  n.mesh = R.createMesh(g, { shader: 'tex', tex: R.texture(cv), opacity: 1, billboard: !!opts.billboard, bright: opts.bright ?? 1, noDepth: !!opts.noDepth, castShadow: false }); // placa fina: a sombra virava um retângulo escuro no chão
   n.canvas = cv;
   return n;
 }
@@ -112,6 +116,7 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
 // (de frente para o pátio) e o lado direito nunca passa de x = 7.6 (o poste da placa, que fica perto da
 // barraca da corrida). Os grandes crescem para trás, por cima da grama.
 export const VITRINE_FRENTE = -9.6, PLACA_X = 10;
+export const PLACAR_X = -16.55, PLACAR_Z = [3.9, 8.1]; // placares do ranking (borda da base, atrás da mesa de peixe)
 export function vitrineLayout(v) {
   const t = v?.tipo === 'tanque' ? TANQUES[v.nivel] : AQUARIOS[v?.nivel || 0];
   const [w, , d] = t.dims, borda = v?.tipo === 'tanque' ? 0.5 : 0.15;
@@ -497,7 +502,11 @@ export class Station {
       const ent4 = textQuad(R, ['CARROS'], 2.4, 0.42, { px: 512, bg: '#1c2a3a', border: '#7fb2ff' });
       ent4.at(hx - 2.36, 4.42, hz).rot(0, -Math.PI / 2, 0); this.root.add(ent4);
       const pv = textQuad(R, ['GARAGEM', 'seu veículo aparece aqui'], 1.3, 0.5, { px: 400, bg: '#20262c', border: '#f2c94c' });
-      pv.at(VAGA_CARRO.x + 2.9, 3.5, VAGA_CARRO.z - 1.9).rot(0, -Math.PI / 2, 0); this.root.add(pv);
+      // a placa fica NA FRENTE do poste (antes o poste passava pelo meio dela), com chapa de fundo e abraçadeiras
+      pv.at(VAGA_CARRO.x + 2.9 - 0.095, 3.5, VAGA_CARRO.z - 1.9).rot(0, -Math.PI / 2, 0); this.root.add(pv);
+      { const gp = new Geo(); gp.put(rbox(0.035, 0.56, 1.36, 0.012), [VAGA_CARRO.x + 2.9 - 0.068, 3.5, VAGA_CARRO.z - 1.9], [0, 0, 0], 1, [0.16, 0.17, 0.19]);
+        for (const y of [3.33, 3.67]) gp.put(rbox(0.11, 0.035, 0.13, 0.01), [VAGA_CARRO.x + 2.9 - 0.03, y, VAGA_CARRO.z - 1.9], [0, 0, 0], 1, METAL);
+        const n = new Node('placa_garagem_fundo'); n.mesh = R.createMesh(gp, { rough: 0.6, metal: 0.4 }); this.root.add(n); }
     }
     const ent = textQuad(R, ['BOLSAS DE TINTA'], 2.4, 0.42, { px: 512, bg: '#3a2a1c' });
     ent.at(CASA_TINTA.x - 2.36, 4.42, CASA_TINTA.z).rot(0, -Math.PI / 2, 0); this.root.add(ent);
@@ -507,21 +516,52 @@ export class Station {
     this.luzesInternas = luzesLoc.map((l) => this.toWorld(l[0], l[1] - 0.15, l[2]));
   }
 
+  // nome do explorador: placa pequena no mastro, logo embaixo da bandeira (a placa grande perto do tanque saiu)
   setSign(nome) {
     if (this.signNome === nome) return;
     this.signNome = nome;
     if (this.sign) this.root.remove(this.sign);
-    // placa com as duas faces legíveis
-    this.sign = new Node('placa');
-    const fr = textQuad(this.R, [this.st.nome, nome || 'vaga livre'], 4.2, 1.5); fr.at(0, 0, -0.04).rot(0, Math.PI, 0);
-    const bk = textQuad(this.R, [this.st.nome, nome || 'vaga livre'], 4.2, 1.5); bk.at(0, 0, 0.04);
-    this.sign.add(fr, bk); this.sign.at(PLACA_X, 3.4, -12.5);
+    this.sign = new Node('placa_nome');
+    const txt = [nome || 'vaga livre', this.st.nome];
+    const fr = textQuad(this.R, txt, 2.3, 0.62, { px: 600, bg: '#1f2a2e', border: '#e8c66a' }); fr.at(0, 0, 0.035);
+    const bk = textQuad(this.R, txt, 2.3, 0.62, { px: 600, bg: '#1f2a2e', border: '#e8c66a' }); bk.at(0, 0, -0.035).rot(0, Math.PI, 0);
+    const g = new Geo(); g.k = MAT.MADEIRA; g.put(rbox(2.42, 0.72, 0.05, 0.02), [0, 0, 0], [0, 0, 0], 1, WOOD_DK);
+    g.k = MAT.METAL; for (const s of [-1, 1]) g.put(cylinder(0.012, 0.012, 0.22, 6), [s * 1.0, 0.45, 0], [0, 0, 0], 1, [0.6, 0.6, 0.62]); g.put(cylinder(0.02, 0.02, 2.45, 6), [-0.05, 0.56, 0], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62]);
+    const fundo = new Node('placa_nome_fundo'); fundo.mesh = this.R.createMesh(g, { rough: 0.8 });
+    this.sign.add(fundo, fr, bk); this.sign.at(12 + 1.27, 6.38, 14); // no mesmo plano da bandeira, presa no mastro
     this.root.add(this.sign);
-    // poste da placa
-    if (!this.signPost) {
-      const g = new Geo(); for (const s of [-1, 1]) g.put(box(0.12, 3.4, 0.12), [PLACA_X + s * 2.0, 2.4, -12.45], [0, 0, 0], 1, WOOD_DK);
-      this.signPost = new Node('poste'); this.signPost.mesh = this.R.createMesh(g, { rough: 0.9, kind: MAT.MADEIRA }); this.root.add(this.signPost);
+  }
+  // estátua do dono da estação (cada um tem a sua; o multiplicador é só dele)
+  setEstatua(colocadas, nome) {
+    const key = (colocadas || []).join(',') + '|' + (nome || '');
+    if (key === this.estKey) return;
+    this.estKey = key;
+    if (!this.estatua) {
+      this.estatua = new Statue(this.R);
+      const yaw = Math.atan2(-ESTATUA_LOCAL.x, 2 - ESTATUA_LOCAL.z); // de frente para o pátio
+      this.estatua.root.at(ESTATUA_LOCAL.x, 1.55, ESTATUA_LOCAL.z).rot(0, yaw, 0);
+      this.root.add(this.estatua.root);
     }
+    this.estatua.atualizar(colocadas || [], multDinheiro({ estatua: { colocadas: colocadas || [] } }), nome);
+  }
+  // bandeira de pano tremulando (malha que ondula a cada quadro)
+  bandeiraGeo(t) {
+    const g = this.bandG || (this.bandG = new Geo()), NX = 18, NY = 9, W = 2.3, H = 1.35, cor = this.bandCor || [1, 1, 1];
+    g.p.length = 0; g.n.length = 0; g.c.length = 0; g.u.length = 0;
+    for (let i = 0; i <= NX; i++) for (let j = 0; j <= NY; j++) {
+      const u = i / NX, v = j / NY, a = u * u; // presa no mastro (u = 0), solta na ponta
+      const onda = Math.sin(u * 7 - t * 6.5 + v * 0.8) * 0.24 * a + Math.sin(u * 13 - t * 9.7) * 0.05 * a;
+      g.p.push(12.06 + u * W, 6.95 + v * H - a * 0.12 * (1 - v) - Math.sin(u * 5 - t * 5) * 0.03 * a, 14 + onda);
+      const k = 0.82 + 0.18 * Math.cos(u * 7 - t * 6.5 + v * 0.8); g.c.push(cor[0] * k, cor[1] * k, cor[2] * k, 1); g.u.push(0, 0, MAT.TECIDO, 0);
+    }
+    if (!g.i.length) for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) { const a = i * (NY + 1) + j, b = a + NY + 1; g.i.push(a, b, a + 1, a + 1, b, b + 1); }
+    g.recomputeNormals();
+    return g;
+  }
+  animarBandeira(t) {
+    if (!this.bandeira || !this.root.visible) return;
+    this.bandT = (this.bandT || 0) + 1; if (this.bandT % 2) return; // a cada 2 quadros já fica liso
+    this.R.updateMesh(this.bandeira.mesh, this.bandeiraGeo(t));
   }
 
   buildCrane() {
@@ -632,8 +672,11 @@ export class Station {
     const pal = CORES_JOGADOR[cor % CORES_JOGADOR.length];
     // bandeira
     // bandeira de pano ondulando (faixas com ondas), com punho e ponta mais escura
-    for (let k = 0; k < 14; k++) { const x = 12.08 + k * 0.16, f = k / 13, z = 14 + Math.sin(k * 0.75) * 0.09 * f, a = Math.cos(k * 0.75) * 0.5 * f; g.put(box(0.17, 1.3 - f * 0.12, 0.02), [x, 7.6 - f * 0.08, z], [0, a, 0], 1, pal.roupa.map((c) => c * (0.88 + 0.12 * Math.cos(k * 0.75)))); }
-    g.put(cylinder(0.035, 0.035, 1.35, 8), [12.03, 7.6, 14], [0, 0, 0], 1, [0.9, 0.9, 0.9]);
+    this.bandCor = pal.roupa;
+    if (!this.bandeira) { this.bandeira = new Node('bandeira'); this.bandeira.mesh = R.createMesh(this.bandeiraGeo(0), { rough: 0.9, doubleSide: true, castShadow: false, kind: MAT.TECIDO }); this.root.add(this.bandeira); }
+    else R.updateMesh(this.bandeira.mesh, this.bandeiraGeo(0));
+    g.put(sphere(0.09, 10, 8), [12, 8.55, 14], [0, 0, 0], 1, [0.85, 0.7, 0.3]); // ponteira dourada do mastro
+    for (const y of [6.97, 8.27]) g.put(torus(0.07, 0.015, 10, 5), [12, y, 14], [0, 0, 0], 1, [0.8, 0.8, 0.82]); // argolas
     // bancada de peixe (onde ficava a recicladora): mesa de inox, tábua de corte, faca e balde de gelo
     if (est?.peixaria) {
       const bx = BANCADA_PEIXE.x, bz = BANCADA_PEIXE.z;
@@ -1066,6 +1109,61 @@ export class Station {
     { const L = vitrineLayout(est?.vitrine || this.estVis?.vitrine); list.push(P('aquario', Math.max(L.x, L.x - L.w / 2 + 1.2), 1.6, VITRINE_FRENTE + 0.9, 2.4, { txt: L.t.nome })); }
     return list;
   }
+  // ---------- placares do mundo aberto: TOP DINHEIRO e CAÇADORES DE CHEFÕES (top 50 do jogo todo) ----------
+  // Ficam na borda da base, atrás da mesa de peixe (entre a mesa e a vaga do carro), virados para dentro.
+  // rk = mensagem 'ranking' do servidor (ou null fora do mundo aberto: some)
+  setRanking(rk) {
+    const key = rk ? JSON.stringify([rk.dinheiro, rk.chefoes, rk.eu]) : '';
+    if (key === this.rankKey) return;
+    this.rankKey = key;
+    if (this.placares) { this.root.remove(this.placares); this.placares = null; }
+    if (!rk) return;
+    const R = this.R, root = new Node('placares');
+    if (!this.placaresMadeira) {
+      // estrutura: dois postes por placar, fundo de tábuas (o verso é só madeira) e um telhadinho
+      const g = new Geo(); g.k = MAT.MADEIRA;
+      for (const zc of PLACAR_Z) {
+        for (const s of [-1, 1]) { g.put(box(0.16, 4.1, 0.16), [PLACAR_X - 0.12, 3.6, zc + s * 1.85], [0, 0, 0], 1, WOOD_DK); g.put(box(0.3, 0.12, 0.3), [PLACAR_X - 0.12, 1.6, zc + s * 1.85], [0, 0, 0], 1, [0.25, 0.18, 0.11]); }
+        for (let k = 0; k < 9; k++) { const y = 2.05 + k * 0.36, v = 0.88 + ((k * 7.3) % 1) * 0.2; g.put(box(0.08, 0.34, 3.6), [PLACAR_X - 0.16, y, zc], [((k * 3.1) % 1 - 0.5) * 0.02, 0, 0], 1, ((k % 3) ? WOOD : WOOD_DK).map((c) => c * v)); }
+        for (const s of [-1, 1]) g.put(box(0.05, 3.3, 0.05), [PLACAR_X - 0.21, 3.45, zc + s * 1.2], [0, 0, 0], 1, WOOD_DK); // ripas atrás
+        g.put(box(0.12, 0.12, 3.9), [PLACAR_X - 0.04, 5.38, zc], [0, 0, 0], 1, WOOD_DK); // moldura
+        g.put(box(0.12, 0.12, 3.9), [PLACAR_X - 0.04, 1.96, zc], [0, 0, 0], 1, WOOD_DK);
+        g.put(box(0.8, 0.07, 4.1), [PLACAR_X + 0.1, 5.55, zc], [0, 0, -0.18], 1, [0.38, 0.27, 0.17]); // telhadinho
+        g.k = MAT.METAL; for (const s of [-1, 1]) g.put(cylinder(0.04, 0.05, 0.12, 8), [PLACAR_X + 0.35, 5.4, zc + s * 1.2], [0, 0, Math.PI / 2], 1, [0.2, 0.2, 0.22]); g.k = MAT.MADEIRA; // luminárias
+      }
+      this.placaresMadeira = new Node('placares_madeira'); this.placaresMadeira.mesh = R.createMesh(g, { rough: 0.9, kind: MAT.MADEIRA }); this.root.add(this.placaresMadeira);
+    }
+    this.placaresMadeira.visible = true;
+    const fmt = (v) => v.toLocaleString('pt-BR');
+    const placar = (titulo, sub, lista, eu, unid, cor) => textQuad(R, [], 3.5, 3.3, { px: 1100, bg: '#16130f', border: cor, desenhar: (c, W, H) => {
+      c.textBaseline = 'middle';
+      c.fillStyle = cor; c.textAlign = 'center'; c.font = `900 ${H * 0.062}px system-ui, Segoe UI, sans-serif`; c.fillText(titulo, W / 2, H * 0.055);
+      c.fillStyle = '#cbbf9f'; c.font = `600 ${H * 0.026}px system-ui, Segoe UI, sans-serif`; c.fillText(sub, W / 2, H * 0.105);
+      const y0 = H * 0.135, lh = (H * 0.775) / 25;
+      for (let i = 0; i < 50; i++) {
+        const col = i < 25 ? 0 : 1, lin = i % 25, x = W * (0.04 + col * 0.48), y = y0 + lh * (lin + 0.5), e = lista[i];
+        if (lin % 2 === 0) { c.fillStyle = 'rgba(255,255,255,0.045)'; c.fillRect(x - W * 0.01, y - lh / 2, W * 0.46, lh); }
+        if (e?.[2]) { c.fillStyle = 'rgba(255,214,90,0.28)'; c.fillRect(x - W * 0.01, y - lh / 2, W * 0.46, lh); }
+        const medalha = ['#ffd24a', '#d9dde3', '#d98a4a'][i];
+        c.textAlign = 'left'; c.fillStyle = medalha || '#8d8470'; c.font = `800 ${lh * 0.6}px system-ui, Segoe UI, sans-serif`; c.fillText(`${i + 1}º`, x, y);
+        if (!e) { c.fillStyle = '#4a4436'; c.fillText('—', x + W * 0.06, y); continue; }
+        c.fillStyle = e[2] ? '#ffe9a3' : medalha || '#efe6cf'; c.font = `${e[2] ? 800 : 650} ${lh * 0.58}px system-ui, Segoe UI, sans-serif`;
+        let nome = e[0]; while (c.measureText(nome).width > W * 0.24 && nome.length > 3) nome = nome.slice(0, -2) + '…';
+        c.fillText(nome, x + W * 0.06, y);
+        c.textAlign = 'right'; c.fillStyle = '#9fe09a'; c.font = `700 ${lh * 0.55}px system-ui, Segoe UI, sans-serif`; c.fillText(unid(e[1]), x + W * 0.445, y);
+      }
+      // a SUA posição embaixo (mesmo fora do top 50)
+      c.fillStyle = 'rgba(255,214,90,0.16)'; c.fillRect(W * 0.03, H * 0.918, W * 0.94, H * 0.06);
+      c.textAlign = 'center'; c.fillStyle = '#ffe9a3'; c.font = `800 ${H * 0.032}px system-ui, Segoe UI, sans-serif`;
+      c.fillText(eu.pos ? `VOCÊ: ${eu.pos}º lugar · ${eu.nome} · ${unid(eu.val)}` : `VOCÊ: 50+ · ${eu.nome || 'Explorador'} · ${unid(eu.val)}`, W / 2, H * 0.948);
+    } });
+    const a = placar('TOP DINHEIRO', 'Os 50 mais ricos do mundo aberto (todos os servidores)', rk.dinheiro, { pos: rk.eu.d > 50 ? 0 : rk.eu.d, nome: rk.eu.nome, val: rk.eu.vd }, (v) => 'S$ ' + fmt(v), '#f2c94c');
+    const b = placar('CAÇADORES DE CHEFÕES', 'Quem mais derrotou guardiões na caverna (fácil, médio ou difícil)', rk.chefoes, { pos: rk.eu.c > 50 ? 0 : rk.eu.c, nome: rk.eu.nome, val: rk.eu.vc }, (v) => `${fmt(v)} ${v === 1 ? 'chefão' : 'chefões'}`, '#e8743b');
+    a.at(PLACAR_X - 0.1, 3.67, PLACAR_Z[1]).rot(0, Math.PI / 2, 0); b.at(PLACAR_X - 0.1, 3.67, PLACAR_Z[0]).rot(0, Math.PI / 2, 0); // dinheiro à esquerda de quem olha
+    root.add(a, b); this.placares = root; this.root.add(root);
+  }
+  esconderRanking() { if (this.placares) { this.root.remove(this.placares); this.placares = null; } this.rankKey = ''; if (this.placaresMadeira) this.placaresMadeira.visible = false; }
+
   // colisores (caixas no plano local) para o personagem
   colisores() {
     const est = this.estVis;
@@ -1082,7 +1180,7 @@ export class Station {
       { x: LOJA_CARROS.x + 1.6, z: LOJA_CARROS.z + 1.5, w: 0.7, d: 0.6 }, { x: LOJA_CARROS.x + 1.55, z: LOJA_CARROS.z - 1.45, w: 0.9, d: 0.9 },
       { x: BARRACA_ARMAS.x + 2.15, z: BARRACA_ARMAS.z, w: 0.3, d: 4.0 }, { x: BARRACA_ARMAS.x, z: BARRACA_ARMAS.z - 1.92, w: 4.4, d: 0.3 }, { x: BARRACA_ARMAS.x, z: BARRACA_ARMAS.z + 1.92, w: 4.4, d: 0.3 },
       { x: BARRACA_ARMAS.x + 1.55, z: BARRACA_ARMAS.z + 0.6, w: 0.9, d: 2.0 }, { x: BARRACA_ARMAS.x + 1.5, z: BARRACA_ARMAS.z - 1.35, w: 0.9, d: 0.9 }, { x: BARRACA_ARMAS.x + 0.45, z: BARRACA_ARMAS.z + 1.45, w: 0.7, d: 0.5 },
-      { x: 12, z: 14, w: 0.3, d: 0.3 }, { x: PLACA_X, z: -12.5, w: 4.4, d: 0.3 },
+      { x: 12, z: 14, w: 0.3, d: 0.3 }, { x: ESTATUA_LOCAL.x, z: ESTATUA_LOCAL.z, w: 2.0, d: 2.0 },
       { x: BARRACA_CORRIDA.x + 2.15, z: BARRACA_CORRIDA.z, w: 0.3, d: 4.0 }, { x: BARRACA_CORRIDA.x, z: BARRACA_CORRIDA.z - 1.92, w: 4.4, d: 0.3 }, { x: BARRACA_CORRIDA.x, z: BARRACA_CORRIDA.z + 1.92, w: 4.4, d: 0.3 },
       { x: BARRACA_CORRIDA.x + 0.2, z: BARRACA_CORRIDA.z, w: 0.85, d: 0.85 },
       ...(est?.banco ? [{ x: -8, z: 13, w: 2.0, d: 0.7 }] : []),
@@ -1093,6 +1191,7 @@ export class Station {
       ...(est?.churrasqueira ? [{ x: -10, z: 2.6, w: 1.25, d: 0.8 }] : []),
       ...(est?.rede ? [{ x: 4.5, z: -5, w: 0.3, d: 0.3 }, { x: 8.3, z: -5, w: 0.3, d: 0.3 }] : []),
       ...(est?.vasos ? [{ x: 6.9, z: 15.6, w: 3.3, d: 0.7 }] : []),
+      ...(this.placares ? PLACAR_Z.map((z) => ({ x: PLACAR_X - 0.15, z, w: 0.45, d: 4.0 })) : []),
     ];
   }
 }

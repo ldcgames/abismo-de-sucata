@@ -7,6 +7,7 @@ import { ESTATUA_PECAS } from '../../shared/data.js';
 import { textQuad } from './station.js';
 
 export const ESCALA_ESTATUA = 3.4;
+export const ESCALA_MINI = 0.5; // estátua da estação (metade da antiga)
 const C = [1, 1, 1]; // a cor vem do material (ferrugem ou ouro); a geometria é monocromática
 
 function membro(g, a, b, r0, r1 = r0) {
@@ -123,30 +124,26 @@ export const COR_FERRUGEM = [0.47, 0.31, 0.19], COR_OURO = [1.0, 0.77, 0.3];
 export const MAT_OURO = { rough: 0.22, metal: 1, kind: MAT.LISO, rust: 0, emissive: [0.16, 0.11, 0.03], glow: 0.3 };
 
 export class Statue {
+  // estátua de cada jogador, ao lado do tanque da estação (antes era uma praça grande só, e todo mundo via a "mesma")
   constructor(R) {
     this.R = R;
     this.root = new Node('estatua');
-    this.root.at(ESTATUA.x, ESTATUA.y, ESTATUA.z).rot(0, Math.atan2(-ESTATUA.x, -ESTATUA.z), 0).sc(ESTATUA.escala); // de frente para o lago
-    // praça, degraus e pedestal
+    this.root.sc(ESCALA_MINI);
+    // pedestal de mármore em degraus com frisos dourados e luminárias baixas
     const b = new Geo();
     b.k = MAT.CONCRETO;
-    b.put(cylinder(8.5, 8.8, 0.25, 48), [0, 0.12, 0], [0, 0, 0], 1, [0.58, 0.56, 0.52]);
-    b.put(cylinder(5.2, 5.4, 0.4, 40), [0, 0.45, 0], [0, 0, 0], 1, [0.66, 0.64, 0.6]);
-    b.put(cylinder(4.2, 4.4, 0.4, 40), [0, 0.85, 0], [0, 0, 0], 1, [0.7, 0.68, 0.64]);
+    b.put(cylinder(2.55, 2.65, 0.28, 40), [0, 0.14, 0], [0, 0, 0], 1, [0.64, 0.62, 0.58]);
+    b.put(cylinder(2.2, 2.3, 0.3, 36), [0, 0.43, 0], [0, 0, 0], 1, [0.7, 0.68, 0.64]);
     b.k = MAT.ROCHA;
-    b.put(rbox(3.4, 2.2, 3.4, 0.12), [0, 2.15, 0], [0, 0, 0], 1, [0.82, 0.8, 0.76]); // bloco de mármore
-    b.put(rbox(3.8, 0.3, 3.8, 0.08), [0, 1.2, 0], [0, 0, 0], 1, [0.74, 0.72, 0.68]);
-    b.put(rbox(3.7, 0.25, 3.7, 0.08), [0, 3.32, 0], [0, 0, 0], 1, [0.74, 0.72, 0.68]);
+    b.put(rbox(3.4, 2.2, 3.4, 0.12), [0, 1.68, 0], [0, 0, 0], 1, [0.82, 0.8, 0.76]); // bloco de mármore
+    b.put(rbox(3.8, 0.3, 3.8, 0.08), [0, 0.72, 0], [0, 0, 0], 1, [0.74, 0.72, 0.68]);
+    b.put(rbox(3.7, 0.25, 3.7, 0.08), [0, 2.85, 0], [0, 0, 0], 1, [0.74, 0.72, 0.68]);
     b.k = MAT.METAL;
-    for (const y of [1.38, 3.17]) b.put(rbox(3.45, 0.06, 3.45, 0.02), [0, y, 0], [0, 0, 0], 1, [0.85, 0.66, 0.25]); // frisos dourados
-    for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + Math.PI / 4; b.put(cylinder(0.12, 0.14, 1.2, 12), [Math.cos(a) * 6.6, 0.85, Math.sin(a) * 6.6], [0, 0, 0], 1, [0.2, 0.2, 0.22]); b.put(sphere(0.22, 14, 10), [Math.cos(a) * 6.6, 1.55, Math.sin(a) * 6.6], [0, 0, 0], 1, [1, 0.92, 0.7]); }
+    for (const y of [0.9, 2.7]) b.put(rbox(3.45, 0.06, 3.45, 0.02), [0, y, 0], [0, 0, 0], 1, [0.85, 0.66, 0.25]); // frisos dourados
     const base = new Node('pedestal'); base.mesh = R.createMesh(b, { rough: 0.6, metal: 0.1 }); this.root.add(base);
-    // placas
-    const pl = textQuad(R, ['CONQUISTE BATALHANDO COM OS BOSSES NA CAVERNA', 'Cada vitória contra um guardião da caverna dá uma peça', 'Fácil: tênis e pernas · Médio: mãos e braços · Difícil: tronco e cabeça', 'Cada peça +0,6× no dinheiro · Cabeça +3× · Máximo 10×', 'A caverna fica no morro do outro lado do lago (suba a escada)'], 3.2, 1.5, { px: 1100, bg: '#2a2418', border: '#d9b44a' });
-    pl.at(0, 2.15, 1.72); this.root.add(pl);
     this.placa = null; this.placaTxt = '';
     // boneco (cada peça é um nó; o material troca de ferrugem para ouro)
-    this.fig = new Node('boneco_estatua'); this.fig.at(0, 3.45, 0).sc(ESCALA_ESTATUA); this.root.add(this.fig);
+    this.fig = new Node('boneco_estatua'); this.fig.at(0, 2.98, 0).sc(ESCALA_ESTATUA); this.root.add(this.fig);
     this.pecas = {};
     for (const pc of ESTATUA_PECAS) {
       const g = pieceGeo(pc.id);
@@ -158,19 +155,19 @@ export class Statue {
     this.ouro = false;
   }
   // colocadas: lista de ids já na estátua
-  atualizar(colocadas, mult) {
+  atualizar(colocadas, mult, nome = '') {
     const completa = colocadas.length >= ESTATUA_PECAS.length;
     for (const [id, P] of Object.entries(this.pecas)) {
       P.n.visible = colocadas.includes(id);
       P.n.mesh = completa ? P.mo : P.mf;
     }
     this.ouro = completa;
-    const txt = completa ? `ESTÁTUA COMPLETA · multiplicador ×${mult}` : `Sua estátua: ${colocadas.length}/${ESTATUA_PECAS.length} peças · multiplicador ×${mult}`;
-    if (txt !== this.placaTxt) {
-      this.placaTxt = txt;
+    const txt = completa ? `COMPLETA · multiplicador ×${mult}` : `${colocadas.length}/${ESTATUA_PECAS.length} peças · multiplicador ×${mult}`;
+    if (txt + nome !== this.placaTxt) {
+      this.placaTxt = txt + nome;
       if (this.placa) this.root.remove(this.placa);
-      this.placa = textQuad(this.R, [txt], 3.2, 0.32, { px: 900, bg: completa ? '#5a4310' : '#1d2a26', border: completa ? '#ffd76a' : '#7fd0b0' });
-      this.placa.at(0, 1.2, 1.97); this.root.add(this.placa);
+      this.placa = textQuad(this.R, [nome ? `ESTÁTUA DE ${nome.toUpperCase()}` : 'ESTÁTUA', txt, 'Peças: vença os guardiões na caverna'], 3.2, 1.3, { px: 900, bg: completa ? '#5a4310' : '#1d2a26', border: completa ? '#ffd76a' : '#7fd0b0' });
+      this.placa.at(0, 1.7, 1.72); this.root.add(this.placa);
     }
   }
 }

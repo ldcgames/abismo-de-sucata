@@ -994,11 +994,13 @@ function carroDecodificar() {
   }
   return (carroCache = out);
 }
-function carroGeo(G, pal, espelho = false) {
-  const g = new Geo(), q = 1 / CARRO_META.q, sx = espelho ? -1 : 1;
+// ay: gira o grupo em torno de y antes (a roda do modelo original veio esterçada ~30°: o eixo não era o x e ela girava "de lado")
+function carroGeo(G, pal, espelho = false, ay = 0) {
+  const g = new Geo(), q = 1 / CARRO_META.q, sx = espelho ? -1 : 1, ca = Math.cos(ay), sa = Math.sin(ay);
   for (let v = 0; v < G.nv; v++) {
-    g.p.push(G.P[v * 3] * q * sx, G.P[v * 3 + 1] * q, G.P[v * 3 + 2] * q);
-    g.n.push(G.N[v * 3] / 127 * sx, G.N[v * 3 + 1] / 127, G.N[v * 3 + 2] / 127);
+    const x = G.P[v * 3] * q, z = G.P[v * 3 + 2] * q, nx = G.N[v * 3] / 127, nz = G.N[v * 3 + 2] / 127;
+    g.p.push((x * ca + z * sa) * sx, G.P[v * 3 + 1] * q, -x * sa + z * ca);
+    g.n.push((nx * ca + nz * sa) * sx, G.N[v * 3 + 1] / 127, -nx * sa + nz * ca);
     const [c, m] = pal[G.C[v]] || pal[5]; g.c.push(c[0], c[1], c[2], 1); g.u.push(0, 0, m, 0);
   }
   for (let k = 0; k < G.I.length; k += 3) { if (espelho) g.i.push(G.I[k], G.I[k + 2], G.I[k + 1]); else g.i.push(G.I[k], G.I[k + 1], G.I[k + 2]); }
@@ -1026,7 +1028,7 @@ function esportivoReal(R, cor) {
     M.portas.push({ piv, eixo: 'y', abre: -s * 1.0, lado: s, fora: [s * 1.95, 0.25], t: -9, aberta: 0 });
   }
   // rodas: a dianteira esquerda é o molde (espelhada para o lado direito)
-  const mL = R.createMesh(carroGeo(D.roda, pal), { rough: 0.45, metal: 0.5 }), mR = R.createMesh(carroGeo(D.roda, pal, true), { rough: 0.45, metal: 0.5 });
+  const mL = R.createMesh(carroGeo(D.roda, pal, false, 0.534), { rough: 0.45, metal: 0.5 }), mR = R.createMesh(carroGeo(D.roda, pal, true, 0.534), { rough: 0.45, metal: 0.5 });
   for (const [k, pos] of Object.entries(CARRO_META.rodas)) {
     const n = new Node('roda'); n.mesh = pos[0] > 0 ? mL : mR;
     const piv = new Node('pivo_roda'); piv.at(pos[0], pos[1], pos[2]); piv.add(n); M.node.add(piv);

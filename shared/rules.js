@@ -11,7 +11,7 @@ import {
 } from './data.js';
 import {
   STATIONS, stationById, terrainHeight, navSDF, SHAFT_C, SHAFT_SEGS, shaftRadius, CAVES, WRECKS,
-  makeRng, LAKE_R, SLIDE_R, hourOfDay, isNight, ESTATUA, BARRACA_ARMAS, krakenPos, tubaraoPos, BANCADA_PEIXE, MESA_PEIXE_POS, estacaoParaMundo,
+  makeRng, LAKE_R, SLIDE_R, hourOfDay, isNight, ESTATUA, estatuaDaEstacao, BARRACA_ARMAS, krakenPos, tubaraoPos, BANCADA_PEIXE, MESA_PEIXE_POS, estacaoParaMundo,
 } from './world.js';
 
 // ------------------------------------------------------------------ util
@@ -584,7 +584,7 @@ const ACOES = {
       // peça da estátua: cada jogador pega a sua (continua no mundo para os amigos)
       p.carga.push({ uid: uid(ctx.rnd), tipo: it.tipo });
       p.estatua.achadas.push(t.estatua); p.xp += 25;
-      return okR(`Peça da estátua encontrada: ${t.nome.replace('Peça da estátua: ', '')}! Leve até a estátua.`, [{ t: 'peca_estatua', slot: player.slot, id: it.id }]);
+      return okR(`Peça da estátua encontrada: ${t.nome.replace('Peça da estátua: ', '')}! Leve até a sua estátua (na sua estação, ao lado do tanque).`, [{ t: 'peca_estatua', slot: player.slot, id: it.id }]);
     }
     delete world.items[it.id];
     p.carga.push({ uid: uid(ctx.rnd), tipo: it.tipo });
@@ -1094,7 +1094,7 @@ const ACOES = {
   // ---------- estátua ----------
   estatua_colocar(p, a, ctx) {
     const { player } = ctx;
-    if (player.modo !== 'terra' || Math.hypot(player.pos[0] - ESTATUA.x, player.pos[2] - ESTATUA.z) > 12) return fail('Vá até a base da estátua');
+    { const e = estatuaDaEstacao(player.slot); if (player.modo !== 'terra' || !e || Math.hypot(player.pos[0] - e[0], player.pos[2] - e[1]) > 6) return fail('Vá até a sua estátua (na sua estação, ao lado do tanque)'); }
     const temPeca = (id) => [...p.carga, ...p.deposito].findIndex((x) => x.tipo === 'estatua_' + id);
     const colocadas = [];
     let mudou = true;

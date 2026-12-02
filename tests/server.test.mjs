@@ -233,3 +233,41 @@ test('servidor grátis sem disco: acorda vazio e a sala volta pela cópia guarda
   assert.notEqual(bi.id, idb.id);
   [a2, b2, x, intruso].forEach((c) => c.close());
 });
+
+test('ranking global do mundo aberto: top dinheiro e caçadores de chefões, com quem está offline, sem salas privadas e de volta pela cópia', { timeout: 40000 }, async () => {
+  const a = client(), b = client(), pv = client(); await Promise.all([a.open(), b.open(), pv.open()]);
+  const ida = await ola(a, { nome: 'Rico', cor: 1 }), idb = await ola(b, { nome: 'Pobre', cor: 2 }); await ola(pv, { nome: 'Privado', cor: 3 });
+  a.send({ t: 'entrar_publico' }); const sa = await a.wait((m) => m.t === 'sala');
+  const r1 = await a.wait((m) => m.t === 'ranking');
+  assert.equal(r1.eu.nome, 'Rico'); assert.ok(r1.dinheiro.some(([n, , eu]) => n === 'Rico' && eu === 1), 'o próprio nome aparece marcado');
+  // sala privada não entra no ranking
+  pv.send({ t: 'criar_sala' }); await pv.wait((m) => m.t === 'sala');
+  assert.equal(await pv.wait((m) => m.t === 'ranking', 1500).catch(() => null), null, 'sala privada não recebe ranking');
+  a.close(); await new Promise((r) => setTimeout(r, 300));
+  // quem saiu (offline) continua no ranking de quem entrar depois, em outro servidor
+  b.send({ t: 'entrar_publico' }); await b.wait((m) => m.t === 'sala');
+  const r2 = await b.wait((m) => m.t === 'ranking');
+  const nomes = r2.dinheiro.map(([n]) => n);
+  assert.ok(nomes.includes('Rico') && nomes.includes('Pobre'), 'os dois aparecem: ' + nomes);
+  assert.ok(r2.eu.d >= 1 && r2.eu.d <= 50);
+  assert.ok(Array.isArray(r2.chefoes));
+  const copia = await b.wait((m) => m.t === 'copia_ranking', 5000);
+  assert.ok(copia.copia.dados.lista.length >= 2);
+  // servidor "dorme" sem disco: o ranking volta pela cópia guardada no aparelho
+  b.close(); pv.close();
+  const apagarTudo = () => { for (const f of fs.readdirSync(DATA)) fs.rmSync(path.join(DATA, f), { recursive: true, force: true }); };
+  proc.kill(); await new Promise((r) => setTimeout(r, 400)); apagarTudo();
+  proc = await subir({ SEGREDO: 'segredo-de-teste' });
+  const c = client(); await c.open(); await ola(c, { nome: 'Novo', cor: 4 });
+  const falsa = JSON.parse(JSON.stringify(copia.copia)); falsa.dados.lista[0][1].d = 99999999;
+  c.send({ t: 'entrar_publico', ranking: falsa }); await c.wait((m) => m.t === 'sala');
+  const r3 = await c.wait((m) => m.t === 'ranking');
+  assert.ok(!r3.dinheiro.some(([n]) => n === 'Rico'), 'cópia editada é recusada (com SEGREDO)');
+  c.close();
+  const d = client(); await d.open(); await ola(d, { nome: 'Outro', cor: 5 });
+  d.send({ t: 'entrar_publico', ranking: copia.copia }); await d.wait((m) => m.t === 'sala');
+  const r4 = await d.wait((m) => m.t === 'ranking');
+  assert.ok(r4.dinheiro.some(([n]) => n === 'Rico'), 'a cópia de verdade devolve quem o servidor esqueceu');
+  d.close();
+  void sa; void ida; void idb;
+});
