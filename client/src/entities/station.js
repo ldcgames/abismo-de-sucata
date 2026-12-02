@@ -116,7 +116,7 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
 // (de frente para o pátio) e o lado direito nunca passa de x = 7.6 (o poste da placa, que fica perto da
 // barraca da corrida). Os grandes crescem para trás, por cima da grama.
 export const VITRINE_FRENTE = -9.6, PLACA_X = 10;
-export const PLANTAS_X = -16.6, PLANTAS_Z0 = 10.4; // vasos da decoração: borda da base, ao lado da vaga
+export const PLANTAS_X0 = -15.6, PLANTAS_Z = 16.6; // vasos da decoração: borda da base do lado do lago, ao lado da vaga
 export const PLACAR_X = -16.55, PLACAR_Z = [2.4, 6.5]; // placares do ranking (borda da base, atrás da mesa de peixe)
 export function vitrineLayout(v) {
   const t = v?.tipo === 'tanque' ? TANQUES[v.nivel] : AQUARIOS[v?.nivel || 0];
@@ -755,12 +755,13 @@ export class Station {
     }
     if (est?.carregador) g.put(rbox(0.5, 0.3, 0.3, 0.05), [3.2, 3.0, this.zCradle - 1], [0, 0, 0], 1, [0.2, 0.9, 0.4]);
     if (est?.decoracao) {
-      // vasos na bordinha da base (entre o concreto e a grama), ao lado da vaga — fora do estacionamento
+      // vasos em fila do lado da vaga (onde sempre ficaram), mais para fora: na bordinha da base, entre o concreto
+      // e a grama do lado do lago — longe da faixa da vaga e sem fechar a saída do carro (que sai pelo lado -x)
       for (let k = 0; k < 4; k++) {
-        const z = PLANTAS_Z0 + k * 1.8;
-        g.put(cylinder(0.35, 0.28, 0.5, 10), [PLANTAS_X, 1.8, z], [0, 0, 0], 1, [0.6, 0.35, 0.2]);
+        const x = PLANTAS_X0 + k * 1.2;
+        g.put(cylinder(0.35, 0.28, 0.5, 10), [x, 1.8, PLANTAS_Z], [0, 0, 0], 1, [0.6, 0.35, 0.2]);
         const b = icosphere(0.45, 1); noisy(b, 0.1, 3, k);
-        g.put(b, [PLANTAS_X, 2.3, z], [0, 0, 0], 1, [0.25 + k * 0.05, 0.5, 0.2]);
+        g.put(b, [x, 2.3, PLANTAS_Z], [0, 0, 0], 1, [0.25 + k * 0.05, 0.5, 0.2]);
       }
       // bandeirinhas
       for (let k = 0; k < 10; k++) g.put(box(0.3, 0.35, 0.02), [-5 + k * 1.1, 6.2 - Math.sin((k / 9) * Math.PI) * 0.6, -4], [0, 0, 0], 1, CORES_JOGADOR[k % CORES_JOGADOR.length].roupa);
@@ -1208,7 +1209,7 @@ export class Station {
       ...(est?.churrasqueira ? [{ x: -10, z: 2.6, w: 1.25, d: 0.8 }] : []),
       ...(est?.rede ? [{ x: 4.5, z: -5, w: 0.3, d: 0.3 }, { x: 8.3, z: -5, w: 0.3, d: 0.3 }] : []),
       ...(est?.vasos ? [{ x: 6.9, z: 15.6, w: 3.3, d: 0.7 }] : []),
-      ...(est?.decoracao ? [{ x: PLANTAS_X, z: PLANTAS_Z0 + 2.7, w: 0.8, d: 6.2 }] : []),
+      ...(est?.decoracao ? [{ x: PLANTAS_X0 + 1.8, z: PLANTAS_Z, w: 4.4, d: 0.8 }] : []),
       ...(this.placares ? PLACAR_Z.map((z) => ({ x: PLACAR_X - 0.15, z, w: 0.45, d: 4.0 })) : []),
     ];
   }
