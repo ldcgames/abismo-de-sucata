@@ -650,7 +650,7 @@ class Game {
     const vInfo = this.me.modo === 'carro' && this.me.veicInfo ? this.poseNoVeiculo(this.me.veicInfo) : null;
     if (vInfo) ch.root.at(vInfo.pos[0], vInfo.pos[1], vInfo.pos[2]).rot(0, vInfo.rot, 0);
     ch.root.sc(vInfo && vInfo.pose === 'banco' ? 0.84 : 1);
-    ch.update(dt, { veiculo: vInfo?.pose || null, volante: !!vInfo?.volante, virar: this.carro?.esterco || 0, speed: vInfo?.andando ? 2.4 : this.me.modo === 'terra' ? speedH : 0, grounded: this.me.modo === 'entrando' ? false : this.me.grounded, mode: this.me.modo === 'entrando' || this.me.modo === 'carro' ? 'terra' : this.me.modo, segura: this.me.segura, acao: this.me.acao || (this.pesca.estado === 'brigando' ? { tipo: 'recolher', t: 0 } : null), atordoado: stunned ? 1 : 0, tubarao: this.me.stunTub, emote: this.me.escorrega ? { i: 2, t: this.me.escorrega.t } : this.me.emote, escorrega: !!this.me.escorrega, fala: !!this.voz?.euFalando?.(), miraPitch: this.me.vPitch || 0, coice: this.coice || 0 });
+    ch.update(dt, { veiculo: vInfo?.pose || null, volante: !!vInfo?.volante, braco: vInfo?.braco || null, virar: this.carro?.esterco || 0, speed: vInfo?.andando ? 2.4 : this.me.modo === 'terra' ? speedH : 0, grounded: this.me.modo === 'entrando' ? false : this.me.grounded, mode: this.me.modo === 'entrando' || this.me.modo === 'carro' ? 'terra' : this.me.modo, segura: this.me.segura, acao: this.me.acao || (this.pesca.estado === 'brigando' ? { tipo: 'recolher', t: 0 } : null), atordoado: stunned ? 1 : 0, tubarao: this.me.stunTub, emote: this.me.escorrega ? { i: 2, t: this.me.escorrega.t } : this.me.emote, escorrega: !!this.me.escorrega, fala: !!this.voz?.euFalando?.(), miraPitch: this.me.vPitch || 0, coice: this.coice || 0 });
     this.coice = damp(this.coice || 0, 0, 14, dt);
     this.updateArmaMao(ch, this.me.modo === 'terra' ? this.me.arma : null);
     this.desenharMira((this.me.mirando && !!this.perfil.mao || this.me.mirandoLixo) && this.me.modo === 'terra');
@@ -1874,7 +1874,7 @@ class Game {
       const segura = r.mao ? (ESPECIES[r.mao.esp]?.pesado ? 'tubarao' : r.anim === 'mira' ? 'mira' : 'peixe') : r.pescaVis ? 'vara' : r.arma && r.modo === 'terra' ? 'arma' : null;
       const em = r.anim === 'escorrega' ? [0, 2] : /^emote(\d)$/.exec(r.anim || '');
       if (em) { if (!r.emote || r.emote.i !== +em[1]) r.emote = { i: +em[1], t: 0 }; r.emote.t += dt; } else r.emote = null;
-      ch.update(dt, { veiculo: vr?.pose || null, volante: !!vr?.volante, speed: vr?.andando ? 2.4 : r.modo === 'terra' && !vr ? r.spd : 0, grounded: true, mode: vr ? 'terra' : r.modo, segura: vr ? null : segura, acao: null, atordoado: r.atordoado > 0 ? 1 : 0, tubarao: false, emote: r.emote, escorrega: r.anim === 'escorrega', fala: !!this.falandoAgora?.has(slot) });
+      ch.update(dt, { veiculo: vr?.pose || null, volante: !!vr?.volante, braco: vr?.braco || null, speed: vr?.andando ? 2.4 : r.modo === 'terra' && !vr ? r.spd : 0, grounded: true, mode: vr ? 'terra' : r.modo, segura: vr ? null : segura, acao: null, atordoado: r.atordoado > 0 ? 1 : 0, tubarao: false, emote: r.emote, escorrega: r.anim === 'escorrega', fala: !!this.falandoAgora?.has(slot) });
       this.updateHeld(ch, r.mao, slot);
       this.updateLixoMao(ch, r.modo === 'terra' ? r.lixo : null);
       this.updateArmaMao(ch, r.modo === 'terra' ? r.arma : null);

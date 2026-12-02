@@ -92,7 +92,7 @@ class Montador {
     if (this.lanternaG.vcount) { const l = new Node('lanternas'); l.mesh = this.R.createMesh(this.lanternaG, { emissive: [0.6, 0.05, 0.03], rough: 0.25, castShadow: false }); this.node.add(l); }
     if (this.drlG.vcount) { const d = new Node('drl'); d.mesh = this.R.createMesh(this.drlG, { emissive: [0.75, 0.85, 1], glow: 1.1, castShadow: false }); this.node.add(d); }
     const f = new Node('farol_aceso'); f.mesh = this.R.createMesh(this.farolG.vcount ? this.farolG : sphere(0.001, 3, 2), { emissive: [1, 0.95, 0.82], glow: 1.8, castShadow: false }); f.visible = false; this.node.add(f);
-    return { node: this.node, rodas: this.rodas, farol: f, assentos: this.assentos, portas: this.portas, rotores: this.rotores };
+    return { node: this.node, rodas: this.rodas, farol: f, assentos: this.assentos, portas: this.portas, rotores: this.rotores, maos: this.maos || null };
   }
 }
 
@@ -224,7 +224,8 @@ function cabine(M, g, perfil, base, cor, { colunaC = 0.07, colunaB = true, teto 
   }
 }
 // bancos, painel e volante (aparecem pelo vidro e pela porta aberta)
-function interior(g, bancos, { painelZ, painelY, larg, volanteX = 0.36, volanteY, volanteZ }) {
+function interior(g, bancos, { painelZ, painelY, larg, volanteX = 0.36, volanteY, volanteZ }, M = null) {
+  if (M) M.maos = [[volanteX + 0.15, volanteY, volanteZ - 0.02], [volanteX - 0.15, volanteY, volanteZ - 0.02]]; // [esquerda (+x), direita]
   for (const [x, y, z, w = 0.48] of bancos) {
     g.put(rbox(w, 0.14, 0.5, 0.06), [x, y + 0.1, z], [0, 0, 0], 1, BANCO, MAT.TECIDO);
     g.put(rbox(w, 0.58, 0.13, 0.06), [x, y + 0.42, z - 0.26], [-0.18, 0, 0], 1, BANCO, MAT.TECIDO);
@@ -234,6 +235,7 @@ function interior(g, bancos, { painelZ, painelY, larg, volanteX = 0.36, volanteY
   g.put(rbox(larg * 0.9, 0.03, 0.12, 0.01), [0, painelY + 0.1, painelZ - 0.1], [0.25, 0, 0], 1, [0.4, 0.33, 0.25]); // friso de madeira
   g.put(rbox(0.22, 0.12, 0.02, 0.02), [0, painelY + 0.02, painelZ - 0.22], [0.25, 0, 0], 1, [0.05, 0.12, 0.2]); // central multimídia
   g.put(torus(0.17, 0.022, 24, 6), [volanteX, volanteY, volanteZ], [Math.PI / 2 - 0.45, 0, 0], 1, PRETO);
+  if (painelY > 0) g.add(tube([[volanteX, volanteY - 0.02, volanteZ + 0.04], [volanteX, painelY + 0.02, painelZ - 0.15]], 0.03, 8), null, [...GRAFITE, 1]);
   g.put(cylinder(0.05, 0.05, 0.04, 12), [volanteX, volanteY, volanteZ], [Math.PI / 2 - 0.45, 0, 0], 1, GRAFITE);
   for (const a of [0, 2.2, 4.1]) g.put(box(0.15, 0.025, 0.02), [volanteX + Math.cos(a) * 0.08, volanteY + Math.sin(a) * 0.07, volanteZ], [0, 0, a], 1, PRETO);
 }
@@ -326,7 +328,7 @@ function carro(R, cor) {
   for (const s of [1, -1]) { pf.push(porta(M, C, g, s, -0.12, 0.9, y0, y1, cor, { jan: [-0.12, 0.9, 1.42] })); pt.push(porta(M, C, g, s, -0.98, -0.16, y0 + 0.02, y1, cor, { jan: [-0.98, -0.16, 1.4] })); }
   g.add(C.geo(cor, [[zf, rr], [zt, rr]], { escuroBaixo: 0.36, interior: [-1.5, 1.0] }));
   cabine(M, g, [[-1.62, 0.99, 0.8], [-1.3, 1.25, 0.77], [-0.85, 1.43, 0.74], [0.25, 1.45, 0.74], [0.65, 1.32, 0.77], [1.15, 0.97, 0.84]], 0.98, cor);
-  interior(g, [[0.36, 0.3, 0.12], [-0.36, 0.3, 0.12], [0.36, 0.32, -0.8], [-0.36, 0.32, -0.8]], { painelZ: 0.85, painelY: 0.95, larg: 1.5, volanteY: 1.02, volanteZ: 0.6 });
+  interior(g, [[0.36, 0.32, 0.0], [-0.36, 0.32, 0.0], [0.36, 0.34, -0.85], [-0.36, 0.34, -0.85]], { painelZ: 0.85, painelY: 0.95, larg: 1.5, volanteY: 1.08, volanteZ: 0.165 }, M);
   // vincos laterais (linha de caráter) e saias
   for (const s of [-1, 1]) {
     C.friso(g, s, [[-1.95, 0.8], [-1.0, 0.79], [0.5, 0.78], [1.7, 0.8]], mix(cor, [1, 1, 1], 0.25), 0.007);
@@ -346,7 +348,7 @@ function carro(R, cor) {
   g.put(sphere(0.06, 10, 6), [0, 1.5, -0.95], [0, 0, 0], [0.5, 0.55, 1.4], PRETO);
   g.put(cylinder(0.06, 0.06, 0.01, 14), [-0.92, 0.85, -1.45], [0, 0, Math.PI / 2], 1, mix(cor, PRETO, 0.2)); // tampa do tanque
   for (const [x, z] of [[0.8, zf], [-0.8, zf], [0.8, zt], [-0.8, zt]]) M.roda(x, rr, z, rr, 0.23, z > 0, CROMO, 5, [0.6, 0.6, 0.62]);
-  M.assentos.push([0.36, 0.26, 0.05, 'banco', pf[0]], [-0.36, 0.26, 0.05, 'banco', pf[1]], [0.36, 0.28, -0.85, 'banco', pt[0]], [-0.36, 0.28, -0.85, 'banco', pt[1]]);
+  M.assentos.push([0.36, 0.32, 0.05, 'banco', pf[0], { braco: [-1.15, 0, -1.0, -0.9] }], [-0.36, 0.32, 0.05, 'banco', pf[1]], [0.36, 0.34, -0.85, 'banco', pt[0]], [-0.36, 0.34, -0.85, 'banco', pt[1]]);
   return M.fechar(g);
 }
 
@@ -361,7 +363,7 @@ function som(R, cor) {
   const pp = []; for (const s of [1, -1]) pp.push(porta(M, C, g, s, -0.36, 1.02, 0.42, 0.99, cor, { jan: [-0.36, 1.02, 1.42] }));
   g.add(C.geo(cor, [[zf, rr], [zt, rr]], { escuroBaixo: 0.37, interior: [-0.38, 1.2] }));
   cabine(M, g, [[-0.4, 1.47, 0.8], [-0.3, 1.48, 0.79], [0.55, 1.48, 0.78], [0.85, 1.37, 0.8], [1.25, 1.0, 0.85]], 0.99, cor, { colunaC: 0.05, colunaB: false });
-  interior(g, [[0.36, 0.32, 0.25], [-0.36, 0.32, 0.25]], { painelZ: 1.05, painelY: 0.97, larg: 1.55, volanteY: 1.04, volanteZ: 0.8 });
+  interior(g, [[0.36, 0.33, 0.2], [-0.36, 0.33, 0.2]], { painelZ: 1.05, painelY: 0.97, larg: 1.55, volanteY: 1.09, volanteZ: 0.365 }, M);
   g.put(rbox(1.68, 0.52, 0.07, 0.03), [0, 1.23, -0.42], [0, 0, 0], 1, cor, MAT.LISO); // parede de trás da cabine
   for (const s of [-1, 1]) {
     retrovisor(M, g, s * 0.86, 1.06, 1.05, cor);
@@ -397,7 +399,7 @@ function som(R, cor) {
   para_choque(g, 0.48, -2.34, 1.82, 0.2, 0.15, PRETO, { frente: false });
   placa(g, 2.38, 0.48); placa(g, -2.43, 0.62, 1, true);
   for (const [x, z] of [[0.8, zf], [-0.8, zf], [0.8, zt], [-0.8, zt]]) M.roda(x, rr, z, rr, 0.24, z > 0, [0.15, 0.15, 0.17], 6, [0.85, 0.1, 0.1]);
-  M.assentos.push([0.36, 0.28, 0.25, 'banco', pp[0]], [-0.36, 0.28, 0.25, 'banco', pp[1]]);
+  M.assentos.push([0.36, 0.33, 0.25, 'banco', pp[0], { braco: [-1.15, 0, -1.0, -0.9] }], [-0.36, 0.33, 0.25, 'banco', pp[1]]);
   return M.fechar(g);
 }
 
@@ -413,7 +415,7 @@ function caminhonete(R, cor) {
   for (const s of [1, -1]) { pf.push(porta(M, C, g, s, 0.22, 1.28, 0.64, 1.37, cor, { jan: [0.22, 1.28, 1.98] })); pt.push(porta(M, C, g, s, -0.7, 0.16, 0.64, 1.37, cor, { jan: [-0.7, 0.16, 1.98] })); }
   g.add(C.geo(cor, [[zf, rr], [zt, rr]], { escuroBaixo: 0.66, interior: [-0.75, 1.45] }));
   cabine(M, g, [[-0.8, 2.0, 0.88], [-0.68, 2.03, 0.88], [0.75, 2.03, 0.87], [1.05, 1.91, 0.88], [1.52, 1.37, 0.94]], 1.37, cor, { colunaC: 0.06 });
-  interior(g, [[0.42, 0.52, 0.66], [-0.42, 0.52, 0.66], [0, 0.54, -0.28, 1.5]], { painelZ: 1.35, painelY: 1.36, larg: 1.7, volanteX: 0.42, volanteY: 1.42, volanteZ: 1.1 });
+  interior(g, [[0.42, 0.88, 0.55], [-0.42, 0.88, 0.55], [0, 0.88, -0.35, 1.5]], { painelZ: 1.35, painelY: 1.36, larg: 1.7, volanteX: 0.42, volanteY: 1.64, volanteZ: 0.715 }, M);
   g.put(rbox(1.86, 0.66, 0.08, 0.03), [0, 1.69, -0.78], [0, 0, 0], 1, cor, MAT.LISO);
   for (const s of [-1, 1]) g.put(rbox(0.05, 0.05, 1.5, 0.02), [s * 0.7, 2.09, 0.05], [0, 0, 0], 1, PRETO);
   for (const z of [-0.5, 0.6]) g.put(rbox(1.46, 0.04, 0.05, 0.02), [0, 2.11, z], [0, 0, 0], 1, PRETO);
@@ -438,7 +440,7 @@ function caminhonete(R, cor) {
   placa(g, 2.76, 0.62); placa(g, -2.79, 0.66, 1, true);
   escapamento(M, -0.6, 0.45, -2.62, 0.05);
   for (const [x, z] of [[0.94, zf], [-0.94, zf], [0.94, zt], [-0.94, zt]]) M.roda(x, rr, z, rr, 0.34, z > 0, [0.55, 0.55, 0.58], 6);
-  M.assentos.push([0.42, 0.5, 0.6, 'banco', pf[0]], [-0.42, 0.5, 0.6, 'banco', pf[1]], [0.5, 0.52, -0.3, 'banco', pt[0]], [0, 0.52, -0.3, 'banco', pt[0]], [-0.5, 0.52, -0.3, 'banco', pt[1]]);
+  M.assentos.push([0.42, 0.88, 0.6, 'banco', pf[0], { braco: [-1.15, 0, -1.0, -0.9] }], [-0.42, 0.88, 0.6, 'banco', pf[1]], [0.5, 0.88, -0.3, 'banco', pt[0]], [0, 0.88, -0.3, 'banco', pt[0]], [-0.5, 0.88, -0.3, 'banco', pt[1]]);
   return M.fechar(g);
 }
 
@@ -453,7 +455,7 @@ function esportivo(R, cor) {
   const pp = []; for (const s of [1, -1]) pp.push(porta(M, C, g, s, -0.5, 0.82, 0.3, 0.8, cor, { tesoura: true, macanetaY: 0.66 }));
   g.add(C.geo(cor, [[zf, rf], [zt, rt]], { escuroBaixo: 0.24, interior: [-1.25, 0.9], faixa: [0.07, 0.13, [0.95, 0.95, 0.95]] }));
   cabine(M, g, [[-1.3, 0.94, 0.74], [-1.0, 1.08, 0.7], [-0.45, 1.13, 0.68], [0.15, 1.1, 0.7], [0.95, 0.8, 0.85]], 0.8, cor, { colunaC: 0.09, colunaB: false, teto: PRETO });
-  interior(g, [[0.34, 0.08, -0.25, 0.44], [-0.34, 0.08, -0.25, 0.44]], { painelZ: 0.55, painelY: 0.7, larg: 1.5, volanteX: 0.34, volanteY: 0.74, volanteZ: 0.3 });
+  interior(g, [[0.34, 0.08, -0.25, 0.44], [-0.34, 0.08, -0.25, 0.44]], { painelZ: 0.55, painelY: 0.7, larg: 1.5, volanteX: 0.34, volanteY: 0.74, volanteZ: 0.3 }, M);
   for (let k = 0; k < 6; k++) g.put(box(0.9, 0.02, 0.05), [0, 0.94 - k * 0.012, -1.35 - k * 0.13], [0.1, 0, 0], 1, PRETO); // aletas do motor
   for (const s of [-1, 1]) {
     retrovisor(M, g, s * 0.86, 0.9, 0.42, cor);
@@ -523,12 +525,13 @@ function motoChassi(M, g, { r, zf, zt, cabeca, pivo, garfo = CROMO, quadro = [0.
   // pedaleiras (piloto e garupa)
   for (const s of [-1, 1]) { g.put(cylinder(0.014, 0.014, 0.1, 8), [s * 0.2, pivo[1] - 0.02, pivo[2] - 0.08], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62], MAT.METAL); g.put(cylinder(0.014, 0.014, 0.1, 8), [s * 0.2, pivo[1] + 0.08, pivo[2] - 0.42], [0, 0, Math.PI / 2], 1, [0.6, 0.6, 0.62], MAT.METAL); }
   // guidão: alto (naked) ou semiguidões baixos (esportiva), manoplas, manetes e espelhos
-  const hy = guidao === 'alto' ? cabeca[1] + 0.2 : cabeca[1] + 0.07, hz = cabeca[2] - 0.02;
+  const hy = guidao === 'alto' ? cabeca[1] + 0.2 : cabeca[1] + 0.13, hz = guidao === 'alto' ? cabeca[2] - 0.02 : cabeca[2] - 0.1;
   if (guidao === 'alto') g.add(tube([[-0.36, hy, hz - 0.05], [-0.2, hy - 0.02, hz], [0, hy - 0.04, hz + 0.02], [0.2, hy - 0.02, hz], [0.36, hy, hz - 0.05]], 0.016, 8), null, [0.2, 0.2, 0.22, 1]);
   for (const s of [-1, 1]) {
     if (guidao !== 'alto') g.add(tube([[s * 0.09, hy, hz], [s * 0.3, hy - 0.03, hz - 0.08]], 0.016, 8), null, [0.2, 0.2, 0.22, 1]);
     const mx = s * (guidao === 'alto' ? 0.36 : 0.3), my = guidao === 'alto' ? hy : hy - 0.03, mz = guidao === 'alto' ? hz - 0.05 : hz - 0.08;
     g.put(cylinder(0.024, 0.024, 0.12, 12), [mx + s * 0.03, my, mz], [0, 0, Math.PI / 2], 1, PRETO, MAT.BORRACHA);
+    (M.maos ||= [null, null])[s > 0 ? 0 : 1] = [mx + s * 0.02, my, mz];
     g.add(tube([[mx - s * 0.05, my + 0.01, mz + 0.02], [mx + s * 0.04, my + 0.02, mz + 0.12]], 0.007, 4), null, [0.6, 0.6, 0.62, 1]);
   }
   return { hy, hz };
@@ -549,10 +552,10 @@ function moto(R, cor) {
   const r = 0.31, zf = 0.7, zt = -0.66, cabeca = [0, 0.98, 0.46], pivo = [0, 0.48, -0.16];
   motoChassi(M, g, { r, zf, zt, cabeca, pivo, guidao: 'alto' });
   // tanque esculpido (loft), tampa e faixa
-  g.put(loftZ(suave([[-0.05, 0.11, 0.06, 0.92, 3, 0.06], [0.05, 0.19, 0.1, 0.94, 3, 0.1], [0.25, 0.2, 0.11, 0.98, 3, 0.11], [0.42, 0.14, 0.08, 0.98, 3, 0.09], [0.48, 0.07, 0.04, 0.96, 3, 0.05]], 6), 32), [0, 0, 0], [0, 0, 0], 1, (x, y) => (Math.abs(x) > 0.15 && y > 0.95 ? mix(cor, [1, 1, 1], 0.7) : cor), MAT.LISO);
-  M.cromoG.put(cylinder(0.04, 0.04, 0.015, 16), [0, 1.09, 0.22], [0, 0, 0], 1, CROMO);
+  g.put(loftZ(suave([[0.12, 0.11, 0.06, 0.94, 3, 0.06], [0.2, 0.18, 0.1, 0.96, 3, 0.1], [0.33, 0.19, 0.11, 0.99, 3, 0.11], [0.45, 0.13, 0.08, 0.99, 3, 0.09], [0.5, 0.07, 0.04, 0.97, 3, 0.05]], 6), 32), [0, 0, 0], [0, 0, 0], 1, (x, y) => (Math.abs(x) > 0.15 && y > 0.95 ? mix(cor, [1, 1, 1], 0.7) : cor), MAT.LISO);
+  M.cromoG.put(cylinder(0.04, 0.04, 0.015, 16), [0, 1.1, 0.33], [0, 0, 0], 1, CROMO);
   // banco duplo com costura e rabeta curta
-  g.put(loftZ(suave([[-0.62, 0.08, 0.03, 0.9, 4, 0.03], [-0.45, 0.13, 0.05, 0.9, 4, 0.04], [-0.1, 0.14, 0.05, 0.88, 4, 0.04], [0.02, 0.11, 0.04, 0.9, 4, 0.03]], 5), 28), [0, 0, 0], [0, 0, 0], 1, [0.06, 0.055, 0.055], MAT.TECIDO);
+  g.put(loftZ(suave([[-0.62, 0.08, 0.03, 0.9, 4, 0.03], [-0.45, 0.13, 0.05, 0.9, 4, 0.04], [0.0, 0.14, 0.05, 0.88, 4, 0.04], [0.14, 0.11, 0.04, 0.9, 4, 0.03]], 5), 28), [0, 0, 0], [0, 0, 0], 1, [0.06, 0.055, 0.055], MAT.TECIDO);
   g.put(loftZ(suave([[-0.8, 0.04, 0.03, 0.84, 3, 0.03], [-0.66, 0.11, 0.06, 0.86, 3, 0.07], [-0.4, 0.13, 0.06, 0.82, 3, 0.08]], 5), 24), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
   lanternaMoto(M, g, -0.8, 0.85);
   placaMoto(g, M, -0.86, 0.62, -0.72, 0.8);
@@ -568,7 +571,7 @@ function moto(R, cor) {
   M.drlG.put(cylinder(0.045, 0.045, 0.01, 18), [0, 1.2, 0.46], [-0.5, 0, 0], 1, [0.3, 0.7, 1]);
   for (const s of [-1, 1]) g.put(rbox(0.05, 0.03, 0.04, 0.01), [s * 0.14, 0.98, 0.6], [0, 0, 0], 1, [0.95, 0.55, 0.1]);
   rodaMoto(M, zf, r, 0.12, true, CROMO); rodaMoto(M, zt, r, 0.15, false, CROMO);
-  M.assentos.push([0, 0.6, -0.15, 'moto'], [0, 0.64, -0.52, 'moto']);
+  M.assentos.push([0, 0.55, 0.15, 'moto', undefined, { braco: [-0.5, -0.17, -1.05, 0] }], [0, 0.62, -0.35, 'moto']);
   return M.fechar(g);
 }
 // ---------- MOTO ESPORTIVA (carenada, 2 lugares, 100 km/h)
@@ -585,8 +588,8 @@ function motoesp(R, cor) {
   M.vidroG.put(loftZ(suave([[0.58, 0.14, 0.01, 1.0, 3, 0.01], [0.7, 0.13, 0.01, 0.96, 3, 0.01], [0.82, 0.1, 0.01, 0.92, 3, 0.01]], 4), 20), [0, 0, 0], [-0.0, 0, 0], 1, [0.15, 0.2, 0.25]);
   for (const s of [-1, 1]) { g.put(rbox(0.1, 0.045, 0.1, 0.02), [s * 0.07, 0.79, 0.88], [0.25, -s * 0.35, 0], 1, PR); M.farolG.put(rbox(0.08, 0.03, 0.02, 0.01), [s * 0.07, 0.795, 0.93], [0.25, -s * 0.35, 0], 1, [1, 1, 1]); M.drlG.put(box(0.08, 0.008, 0.01), [s * 0.07, 0.815, 0.93], [0.25, -s * 0.35, 0], 1, [1, 1, 1]); }
   // tanque largo, banco do piloto, banco do garupa e rabeta afilada que sobe
-  g.put(loftZ(suave([[-0.12, 0.13, 0.05, 0.9, 3, 0.06], [0.0, 0.2, 0.1, 0.93, 3, 0.12], [0.18, 0.21, 0.12, 0.96, 3, 0.14], [0.32, 0.16, 0.1, 0.94, 3, 0.12]], 6), 32), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
-  g.put(loftZ(suave([[-0.42, 0.1, 0.02, 0.88, 4, 0.03], [-0.25, 0.13, 0.03, 0.87, 4, 0.03], [-0.1, 0.13, 0.03, 0.88, 4, 0.03]], 4), 24), [0, 0, 0], [0, 0, 0], 1, [0.05, 0.05, 0.055], MAT.TECIDO);
+  g.put(loftZ(suave([[0.1, 0.13, 0.05, 0.9, 3, 0.06], [0.2, 0.2, 0.1, 0.93, 3, 0.12], [0.32, 0.2, 0.12, 0.95, 3, 0.14], [0.42, 0.15, 0.1, 0.93, 3, 0.12]], 6), 32), [0, 0, 0], [0, 0, 0], 1, cor, MAT.LISO);
+  g.put(loftZ(suave([[-0.3, 0.1, 0.02, 0.88, 4, 0.03], [-0.1, 0.13, 0.03, 0.87, 4, 0.03], [0.1, 0.13, 0.03, 0.88, 4, 0.03]], 4), 24), [0, 0, 0], [0, 0, 0], 1, [0.05, 0.05, 0.055], MAT.TECIDO);
   g.put(loftZ(suave([[-0.86, 0.025, 0.02, 1.0, 3, 0.02], [-0.7, 0.08, 0.05, 0.98, 3, 0.08], [-0.45, 0.13, 0.05, 0.93, 3, 0.14], [-0.15, 0.15, 0.04, 0.86, 3, 0.2]], 6), 30), [0, 0, 0], [0, 0, 0], 1, (x, y) => (y > 1.0 ? PR : cor), MAT.LISO);
   g.put(rbox(0.16, 0.035, 0.24, 0.02), [0, 1.04, -0.62], [-0.18, 0, 0], 1, [0.05, 0.05, 0.055], MAT.TECIDO);
   lanternaMoto(M, g, -0.865, 0.99, 0.08);
@@ -598,7 +601,7 @@ function motoesp(R, cor) {
   // para-lama dianteiro
   g.add(tube([[0, r + 0.08, zf + 0.22], [0, r + 0.15, zf + 0.04], [0, r + 0.12, zf - 0.14]], 0.03, 8, () => 0.03), null, [...cor, 1]);
   rodaMoto(M, zf, r, 0.12, true, [0.12, 0.12, 0.13]); rodaMoto(M, zt, r, 0.18, false, [0.12, 0.12, 0.13]);
-  M.assentos.push([0, 0.66, -0.12, 'moto'], [0, 0.76, -0.56, 'moto']);
+  M.assentos.push([0, 0.54, 0.2, 'moto', undefined, { braco: [-0.2, -0.37, -0.15, 0] }], [0, 0.72, -0.45, 'moto']);
   return M.fechar(g);
 }
 
@@ -620,19 +623,19 @@ function patinete(R, cor) {
 // ===================================================================== HELICÓPTERO (4 lugares, 4 portas)
 function heli(R, cor) {
   const M = new Montador(R, 'helicoptero'), g = new Geo();
-  // fuselagem em gota: cabine larga na frente afinando para o cone de cauda
+  // fuselagem em duas partes: a parte de baixo da cabine (até a cintura) e o bloco do motor/cauda atrás;
+  // a cabine de cima é toda de vidro (dá para ver quem está dentro), com teto e colunas
   const C = new Corpo([
-    [-1.75, 1.75, 1.15, 0.38], [-1.5, 2.05, 0.75, 0.62], [-1.0, 2.25, 0.58, 0.8], [-0.2, 2.32, 0.52, 0.86], [0.7, 2.28, 0.52, 0.86],
-    [1.3, 2.12, 0.56, 0.82], [1.8, 1.82, 0.62, 0.72], [2.1, 1.45, 0.72, 0.56], [2.22, 1.15, 0.85, 0.36],
+    [-0.86, 1.28, 0.52, 0.86], [0.0, 1.28, 0.5, 0.87], [0.7, 1.28, 0.52, 0.86], [1.3, 1.24, 0.56, 0.82], [1.8, 1.14, 0.62, 0.72], [2.1, 1.0, 0.72, 0.56], [2.24, 0.88, 0.82, 0.34],
   ], 4);
+  const T = new Corpo([[-1.8, 1.75, 1.15, 0.36], [-1.5, 2.05, 0.75, 0.62], [-1.15, 2.3, 0.56, 0.82], [-0.82, 2.33, 0.52, 0.87]], 4);
   const pf = [], pt = [];
-  for (const s of [1, -1]) { pf.push(porta(M, C, g, s, 0.4, 1.5, 0.62, 1.55, cor, { macanetaY: 1.0 })); pt.push(porta(M, C, g, s, -0.75, 0.3, 0.6, 1.6, cor, { macanetaY: 1.0 })); }
-  g.add(C.geo(cor, [], { escuroBaixo: 0.8 }));
-  for (const s of [-1, 1]) C.friso(g, s, [[-1.6, 1.25], [0, 1.2], [1.9, 1.15]], [0.95, 0.95, 0.95], 0.03);
-  // bolha de vidro da frente e janelas das portas
-  M.vidroG.put(loftZ(suave([[0.9, 0.82, 0.62, 1.52, 3, 0.28], [1.5, 0.78, 0.58, 1.5, 3, 0.34], [1.95, 0.6, 0.38, 1.35, 3, 0.4], [2.18, 0.3, 0.12, 1.2, 3, 0.3]], 6), 36), [0, 0, 0], [0, 0, 0], 1, [0.06, 0.09, 0.12]);
-  for (const s of [-1, 1]) for (const [z0, z1] of [[0.45, 1.45], [-0.7, 0.25]]) { const zm = (z0 + z1) / 2; M.vidroG.put(rbox(0.02, 0.5, z1 - z0 - 0.18, 0.08), [s * (C.x(zm, 1.85) + 0.02), 1.85, zm], [0, 0, 0], 1, [0.06, 0.09, 0.12]); }
-  interior(g, [[0.36, 0.62, 0.95, 0.44], [-0.36, 0.62, 0.95, 0.44], [0.36, 0.64, -0.3, 0.44], [-0.36, 0.64, -0.3, 0.44]], { painelZ: 1.55, painelY: 1.25, larg: 1.2, volanteY: 1.05, volanteZ: 1.3 });
+  for (const s of [1, -1]) { pf.push(porta(M, C, g, s, 0.4, 1.45, 0.62, 1.27, cor, { macanetaY: 1.05, jan: [0.4, 1.45, 2.1] })); pt.push(porta(M, C, g, s, -0.78, 0.32, 0.6, 1.27, cor, { macanetaY: 1.05, jan: [-0.78, 0.32, 2.25] })); }
+  g.add(C.geo(cor, [], { escuroBaixo: 0.78 }));
+  g.add(T.geo(cor, [], { escuroBaixo: 0.8 }));
+  for (const s of [-1, 1]) C.friso(g, s, [[-0.8, 1.15], [0.6, 1.12], [1.9, 1.02]], [0.95, 0.95, 0.95], 0.025);
+  cabine(M, g, [[-0.82, 2.3, 0.84], [-0.5, 2.33, 0.84], [0.6, 2.31, 0.84], [1.25, 2.08, 0.8], [1.8, 1.66, 0.7], [2.14, 1.12, 0.48]], 1.27, cor, { colunaC: 0.05 });
+  interior(g, [[0.36, 0.7, 0.8, 0.44], [-0.36, 0.7, 0.8, 0.44], [0.36, 0.72, -0.4, 0.44], [-0.36, 0.72, -0.4, 0.44]], { painelZ: 1.55, painelY: 1.25, larg: 1.2, volanteY: 1.46, volanteZ: 0.965 }, M);
   // cone de cauda, deriva, estabilizador e skid traseiro
   g.add(tube([[0, 1.6, -1.5], [0, 1.75, -3.0], [0, 1.9, -4.6], [0, 2.0, -5.2]], 0.3, 18, (t) => 0.32 - t * 0.2), null, [...cor, 1]);
   g.add(tube([[0, 1.62, -2.4], [0, 1.75, -3.6]], 0.02, 6), null, [0.95, 0.95, 0.95, 1]);
@@ -647,8 +650,6 @@ function heli(R, cor) {
   M.cromoG.add(tube([[0.25, 1.25, 2.05], [0.25, 1.25, 2.45]], 0.012, 6), null, [...CROMO, 1]);
   for (const [x, z] of [[0, -1.3], [0.2, 0.5]]) g.add(tube([[x, 2.3, z], [x, 2.55, z - 0.12]], 0.008, 4), null, [...PRETO, 1]);
   g.put(cylinder(0.1, 0.12, 0.14, 16), [0.35, 0.62, 1.55], [Math.PI / 2 + 0.4, 0, 0], 1, [0.2, 0.2, 0.22], MAT.METAL);
-  // moldura preta da bolha e da janela de cima
-  for (const s of [-1, 1]) g.add(tube([[s * 0.6, 1.0, 1.95], [s * 0.78, 1.5, 1.6], [s * 0.82, 2.0, 1.1], [s * 0.7, 2.25, 0.6]], 0.03, 6), null, [...PRETO, 1]);
   for (const s of [-1, 1]) { g.put(rbox(0.05, 0.22, 0.4, 0.04), [s * 0.45, 2.45, -0.1], [0, 0, 0], 1, PRETO); for (let k = 0; k < 4; k++) g.put(box(0.06, 0.012, 0.36), [s * 0.47, 2.37 + k * 0.05, -0.1], [0, 0, 0], 1, GRAFITE); }
   for (const s of [-1, 1]) M.cromoG.put(cylinder(0.08, 0.07, 0.3, 14), [s * 0.28, 2.45, -1.45], [Math.PI / 2 + 0.3, 0, 0], 1, [0.35, 0.35, 0.37]);
   M.cromoG.put(cylinder(0.09, 0.11, 0.45, 16), [0, 2.85, -0.2], [0, 0, 0], 1, [0.45, 0.45, 0.47]);
@@ -672,7 +673,11 @@ function heli(R, cor) {
   for (let k = 0; k < 4; k++) {
     const a = (k / 4) * Math.PI * 2;
     rg.put(rbox(0.3, 0.06, 0.14, 0.02), [Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3], [0, -a, 0], 1, [0.35, 0.35, 0.37], MAT.METAL);
-    for (let j = 0; j < 14; j++) { const rr = 0.5 + j * 0.3, larg = 0.3 - j * 0.006; rg.put(rbox(0.31, 0.035 - j * 0.0012, larg, 0.012), [Math.cos(a) * rr, -j * j * 0.0009, Math.sin(a) * rr], [0, -a, 0.02], 1, j >= 12 ? [0.95, 0.8, 0.1] : [0.1, 0.1, 0.11]); }
+    // pá inteira (perfil de aerofólio: borda de ataque grossa e de fuga fina), com a ponta amarela
+    { const L = 4.1;
+      const blade = new Geo(); blade.put(rbox(L, 0.03, 0.27, 0.013, 3), [0, 0, 0], [0, 0, 0], 1, [0.1, 0.1, 0.11]);
+      blade.put(rbox(0.36, 0.032, 0.272, 0.013, 3), [L / 2 - 0.18, 0.001, 0], [0, 0, 0], 1, [0.95, 0.8, 0.1]);
+      rg.put(blade, [Math.cos(a) * (0.45 + L / 2), -0.04, Math.sin(a) * (0.45 + L / 2)], [0, -a, 0.03], 1); }
     rg.put(cylinder(0.05, 0.05, 0.3, 10), [Math.cos(a) * 0.2, 0.12, Math.sin(a) * 0.2], [0, 0, 0], 1, [0.5, 0.5, 0.52], MAT.METAL); // haste do passo
   }
   const rotor = new Node('rotor'); rotor.mesh = R.createMesh(rg, { rough: 0.4, metal: 0.4 }); rotor.at(0, 3.1, -0.2); M.node.add(rotor);
@@ -683,7 +688,7 @@ function heli(R, cor) {
   for (let k = 0; k < 2; k++) tg.put(box(0.03, 0.62, 0.1), [0.04, 0, 0], [k * Math.PI / 2, 0, 0], 1, k ? [0.95, 0.8, 0.1] : [0.12, 0.12, 0.13]);
   const cauda = new Node('rotor_cauda'); cauda.mesh = R.createMesh(tg, { rough: 0.4, metal: 0.4 }); cauda.at(0.12, 2.55, -5.1); M.node.add(cauda);
   M.rotores.push({ n: rotor, eixo: 'y', vel: 26, disco }, { n: cauda, eixo: 'x', vel: 90 });
-  M.assentos.push([0.36, 0.6, 0.85, 'banco', pf[0]], [-0.36, 0.6, 0.85, 'banco', pf[1]], [0.36, 0.62, -0.35, 'banco', pt[0]], [-0.36, 0.62, -0.35, 'banco', pt[1]]);
+  M.assentos.push([0.36, 0.7, 0.85, 'banco', pf[0], { braco: [-1.15, 0, -1.0, -0.9] }], [-0.36, 0.7, 0.85, 'banco', pf[1]], [0.36, 0.72, -0.35, 'banco', pt[0]], [-0.36, 0.72, -0.35, 'banco', pt[1]]);
   return M.fechar(g, { rough: 0.3 });
 }
 
@@ -744,7 +749,10 @@ function esportivoReal(R, cor) {
     const piv = new Node('pivo_roda'); piv.at(pos[0], pos[1], pos[2]); piv.add(n); M.node.add(piv);
     M.rodas.push({ n, piv, dianteira: pos[2] > 0, r: pos[1], raios: 10, lado: Math.sign(pos[0]) });
   }
-  M.assentos.push([0.42, 0.2, -0.2, 'banco', 0], [-0.42, 0.2, -0.2, 'banco', 1]);
+  const vg = new Geo(); interior(vg, [], { painelZ: 2, painelY: -5, larg: 0.01, volanteX: 0, volanteY: 0.82, volanteZ: 0.415 }, M);
+  vg.add(tube([[0, 0.8, 0.45], [0, 0.7, 0.85]], 0.03, 8), null, [...GRAFITE, 1]); // coluna de direção até o painel
+  g.add(vg);
+  M.assentos.push([0, 0.06, 0.3, 'banco', 0, { braco: [-1.15, 0, -1.0, -0.9] }], [-0.45, 0.06, -0.25, 'banco', 1]);
   return M.fechar(g);
 }
 

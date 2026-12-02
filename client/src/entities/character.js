@@ -317,10 +317,12 @@ export class Character {
       if (st.veiculo === 'banco') {
         hipsY = this.sentaY ? this.sentaY / this.kQuadril : 0.56; thigh = [1.5, 1.5]; knee = [0.95, 0.95]; ank = [-0.15, -0.15]; spineP = -0.18; // pernas esticadas para a frente (pedais)
         if (vol) { shP = [-1.05 + (st.virar || 0) * 0.25, -1.05 - (st.virar || 0) * 0.25]; elb = [-0.55, -0.55]; shR = [0.05, 0.05]; }
+        if (vol && st.braco) { const [bp, br, be, by] = st.braco, v = st.virar || 0; shP = [bp + v * 0.2, bp - v * 0.2]; shR = [br, br]; elb = [be, be]; shY = [this.arms[0].s * by, this.arms[1].s * by]; } // mãos no volante (calibrado por veículo)
         else { shP = [-0.35, -0.35]; elb = [-0.6, -0.6]; shR = [0.2, 0.2]; }
       } else if (st.veiculo === 'moto') {
         hipsY = this.sentaY ? this.sentaY / this.kQuadril : 0.56; thigh = [1.05, 1.05]; knee = [1.55, 1.55]; ank = [-0.4, -0.4]; spineP = vol ? 0.35 : 0.15;
         if (vol) { shP = [-1.25 + (st.virar || 0) * 0.2, -1.25 - (st.virar || 0) * 0.2]; elb = [-0.35, -0.35]; shR = [0.25, 0.25]; }
+        if (vol && st.braco) { const [bp, br, be, by] = st.braco, v = st.virar || 0; shP = [bp + v * 0.15, bp - v * 0.15]; shR = [br, br]; elb = [be, be]; shY = [this.arms[0].s * by, this.arms[1].s * by]; spineP = 0.12; } // mãos nas manoplas
         else { shP = [-0.6, -0.6]; elb = [-1.0, -1.0]; shR = [0.45, 0.45]; }
       } else { // patinete: em pé, um pé na frente, mãos no guidão
         thigh = [0.15, -0.1]; knee = [0.2, 0.15]; ank = [-0.05, -0.25]; spineP = 0.12;

@@ -408,7 +408,7 @@ export const Veiculos = {
   poseNoVeiculo(veic, slot = this.slot) {
     const e = this.veic[veic.dono]; if (!e) return null;
     const a = e.m.assentos[Math.min(veic.lugar, e.m.assentos.length - 1)];
-    const sentado = { pos: aoMundo(e.pose, a), rot: e.pose.rot, pose: a[3], volante: veic.lugar === 0, virar: e.carroEsterco || 0 };
+    const sentado = { pos: aoMundo(e.pose, a), rot: e.pose.rot, pose: a[3], volante: veic.lugar === 0, virar: e.carroEsterco || 0, braco: veic.lugar === 0 ? a[5]?.braco : null };
     // entrando: anda até a porta (0,45 s), abaixa e escorrega para o banco (0,4 s)
     const E = this.entradas?.get(slot), P = a[4] !== undefined ? e.m.portas[a[4]] : null;
     if (E && E.dono === veic.dono && P) {
