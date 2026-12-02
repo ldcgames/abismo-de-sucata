@@ -116,7 +116,7 @@ export function textQuad(R, lines, w = 4, h = 1.4, opts = {}) {
 // (de frente para o pátio) e o lado direito nunca passa de x = 7.6 (o poste da placa, que fica perto da
 // barraca da corrida). Os grandes crescem para trás, por cima da grama.
 export const VITRINE_FRENTE = -9.6, PLACA_X = 10;
-export const PLACAR_X = -16.55, PLACAR_Z = [3.9, 8.1]; // placares do ranking (borda da base, atrás da mesa de peixe)
+export const PLACAR_X = -16.55, PLACAR_Z = [2.4, 6.5]; // placares do ranking (borda da base, atrás da mesa de peixe)
 export function vitrineLayout(v) {
   const t = v?.tipo === 'tanque' ? TANQUES[v.nivel] : AQUARIOS[v?.nivel || 0];
   const [w, , d] = t.dims, borda = v?.tipo === 'tanque' ? 0.5 : 0.15;
